@@ -148,6 +148,8 @@ function finishMeal(a) {
     (1 + 0.48 * others);
   a.quality = kind;
   a.carrying = true;
+  a.c.ledger.picked++;
+  a.target = 0;
   a.homing = false;
   a.outbound = 0;
   a.path = [[a.x, a.y]];

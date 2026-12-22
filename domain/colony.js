@@ -2,6 +2,8 @@ function unload(a) {
   const c = a.c;
   let sugar = a.sugarLoad;
   c.protein += [0.45, 0, 2][a.quality];
+  c.ledger.proteinStored += [0.45, 0, 2][a.quality];
+  c.ledger.delivered++;
   // Exchange with one nearby nestmate, bounded by the recipient's capacity.
   let recipient;
   for (const b of ants)
@@ -18,8 +20,10 @@ function unload(a) {
     recipient.fuel += gift;
     sugar -= gift;
     c.shares++;
+    c.ledger.sugarShared += gift;
   }
   c.sugar += sugar;
+  c.ledger.sugarStored += sugar;
   feed(a);
   a.wait = 10 + Math.round(45 * Math.min(1, c.sugar / (population(c) * 2 + 1)));
   a.homing = false;
@@ -64,7 +68,7 @@ function develop(c) {
     );
     a.empty = a.fuel === 0 ? a.empty + 1 : 0;
     if (a.empty >= 12 || a.age >= a.lifetime) {
-      release(a);
+      retire(a);
       if (selected === a) selected = null;
       ants.splice(ants.indexOf(a), 1);
       if (a.empty >= 12) c.losses++;
@@ -72,6 +76,7 @@ function develop(c) {
     }
   }
   const n = population(c);
+  c.ledger.sugarUpkeep += Math.min(c.sugar, 0.025);
   c.sugar = Math.max(0, c.sugar - 0.025);
   if (
     tick % 180 === 0 &&
@@ -81,6 +86,7 @@ function develop(c) {
     c.brood.length < Math.ceil(n / 2)
   ) {
     c.sugar -= 1;
+    c.ledger.sugarQueen += 1;
     c.brood.push({ age: 0, missed: 0 });
   }
   let care = nurses * 2;
@@ -93,6 +99,8 @@ function develop(c) {
         care--;
         c.protein -= 1 / 6;
         c.sugar -= 1 / 12;
+        c.ledger.proteinBrood += 1 / 6;
+        c.ledger.sugarBrood += 1 / 12;
         egg.age++;
         egg.missed = 0;
       } else egg.missed++;
@@ -113,6 +121,7 @@ function develop(c) {
         child.fuel = 0.5;
         child.nurse = true;
         c.sugar -= 0.5;
+        c.ledger.sugarBirth += 0.5;
         egg.done = true;
         c.born++;
       }

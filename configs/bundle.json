@@ -5,10 +5,12 @@
     "domain/colony.js",
     "core/movement.js",
     "core/simulation.js",
-    "core/terrain.js"
+    "core/terrain.js",
+    "core/agency.js"
   ],
   "client": [
     "src/client/viewport.js",
-    "src/client/controller.js"
+    "src/client/controller.js",
+    "src/client/host.js"
   ]
 }

@@ -72,3 +72,14 @@ node --test tests/simulation.test.mjs
 ```
 
 Only the browser test requires Playwright. Set `CHROMIUM_PATH` to use an existing compatible Chromium executable. See [research and limitations](docs/RESEARCH.md) and [MIT licence](LICENSE).
+
+## Play inside SLAI
+
+From the SLAI root, with SLAI's Python environment and Node.js 18 or newer:
+
+```powershell
+.\venv\Scripts\python.exe -m applications.Myrmex --check
+.\venv\Scripts\python.exe -m applications.Myrmex
+```
+
+The page adds a *SLAI session* panel: SLAI advice, you against SLAI, or SLAI against SLAI, with replay, save and load. See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md). Tests: `python -m unittest discover -s tests_py -v` and `node --test tests/simulation.test.mjs tests/engine.test.mjs`.

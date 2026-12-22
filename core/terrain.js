@@ -111,7 +111,7 @@ function removeAntsInRadius(gx, gy, r) {
     const dx = agx - gx;
     const dy = agy - gy;
     const keep = dx * dx + dy * dy > r2;
-    if (!keep) release(a);
+    if (!keep) retire(a);
     return keep;
   });
 }

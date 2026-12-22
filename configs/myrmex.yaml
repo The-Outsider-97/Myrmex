@@ -1,0 +1,12 @@
+# Integrated (SLAI-hosted) sessions. Ticks are simulation ticks; 30 make one simulated second.
+session:
+  decision_cadence_ticks: 90
+  decision_deadline_ticks: 600
+  directive_lifetime_ticks: 450
+  decision_timeout_s: 30
+  worker_timeout_s: 30
+  max_sessions: 4
+  max_share_per_site: 0.6
+  exploration_floor: 0.2
+  governance: "off"        # "required": every SLAI directive must be authorised by the Governance Agent
+models: {}                 # name: {path, sha256, bytes, version}; none are needed today

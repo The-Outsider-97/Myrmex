@@ -10,11 +10,18 @@ const source = parts.map(read).join("\n");
 const instantiate = new Function(
   '"use strict";\n' +
     source +
-    "\nreturn {resetWorld,tickSim,applyBrush,rain,observe,setBrush};",
+    "\nreturn {resetWorld,tickSim,applyBrush,rain,observe,setBrush," +
+    "setDirective,colonyObservation,checkpoint,restore,stateHash,view," +
+    "setCap:(n)=>{antCap=n},setDecay:(n)=>{pheromoneDecay=n}," +
+    "setFeeder:(i,g,l)=>{if(!sources[i])throw new RangeError('No feeder');" +
+    "sources[i].grade=g;sources[i].limit=l}," +
+    "ledgers:()=>colonies.map((c)=>({...c.ledger,sugar:c.sugar,protein:c.protein," +
+    "startSugar:c.startSugar,startProtein:c.startProtein," +
+    "inTransit:ants.filter((a)=>a.c===c&&a.carrying).length}))};",
 );
 
 export function createSimulation(scenario = "duel", seed = 975) {
-  if (!["duel", "pass", "lab", "solo"].includes(scenario))
+  if (!["duel", "pass", "lab", "solo", "drought"].includes(scenario))
     throw new RangeError("Unknown scenario");
   if (!Number.isInteger(seed) || seed < 1 || seed > 2147483646)
     throw new RangeError("Invalid seed");
@@ -33,6 +40,16 @@ export function createSimulation(scenario = "duel", seed = 975) {
       sim.applyBrush(x, y);
     },
     rain: sim.rain,
+    setDirective: sim.setDirective,
+    colonyObservation: sim.colonyObservation,
+    checkpoint: sim.checkpoint,
+    restore: sim.restore,
+    stateHash: sim.stateHash,
+    view: sim.view,
+    ledgers: sim.ledgers,
+    setCap: sim.setCap,
+    setDecay: sim.setDecay,
+    setFeeder: sim.setFeeder,
   });
 }
 if (

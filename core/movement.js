@@ -78,6 +78,7 @@ function encounters() {
           loser.route = [];
           loser.angle = Math.atan2(loser.c.y - loser.y, loser.c.x - loser.x);
           contacts++;
+          for (const k of [a.c, b.c]) k.contacts.push({ x: mx, y: my, tick });
           events.push({ x: mx, y: my, end: tick + 24 });
           break search;
         }
@@ -124,6 +125,7 @@ function updateAnt(a) {
   if (a.carrying && d < NEST_GR * CELL) {
     stored++;
     c.delivered++;
+    rememberSite(a);
     unload(a);
     a.retreat = 0;
     a.assist = 0;
@@ -176,6 +178,7 @@ function updateAnt(a) {
     a.route.pop();
     a.stuck = 0;
     if (!a.route.length && !foodGrid[i] && !station[i]) {
+      missSite(a);
       a.search = 70;
       a.sx = x;
       a.sy = y;

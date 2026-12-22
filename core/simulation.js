@@ -1,7 +1,12 @@
 const counted = [];
 function tickSim() {
   tick++;
-  if (tick % 30 === 0) for (const c of colonies) develop(c);
+  if (tick % 30 === 0)
+    for (const c of colonies) {
+      develop(c);
+      fadeMemories(c);
+      recruit(c);
+    }
   events = events.filter((e) => e.end > tick);
   if (tick % 3 === 0) encounters();
   for (const j of counted) crowd[j] = 0;
@@ -14,6 +19,10 @@ function tickSim() {
   for (let i = 0; i < ants.length; i++)
     updateAnt(ants[tick % 2 ? i : ants.length - 1 - i]);
   if (tick % 30 === 0) sampleLab();
+  if (!result && map === "drought" && tick % 30 === 0) {
+    if (!population(colonies[0])) result = "The colony collapsed";
+    else if (tick >= 9000) result = "The colony survived the drought";
+  }
   if (!result && colonies.length === 2) {
     const leaders = colonies.filter((c) => c.delivered >= 150);
     if (leaders.length)
@@ -77,7 +86,7 @@ function resetWorld(seed, scenario) {
   stored = 0;
   tick = 0;
   side = 0;
-  colonies = (map === "solo" ? [480] : [288, 672]).map((x, id) => ({
+  colonies = (map === "solo" || map === "drought" ? [480] : [288, 672]).map((x, id) => ({
     x,
     y: 300,
     id,
@@ -94,7 +103,10 @@ function resetWorld(seed, scenario) {
     born: 0,
     losses: 0,
     retreats: 0,
+    ...agencyFields(),
   }));
+  // Survival scenario: lean reserves and finite supplies.
+  if (map === "drought") for (const c of colonies) c.sugar = c.startSugar = 8;
   for (const c of colonies) {
     for (let j = 0; j < Math.min(36, antCap); j++) {
       const a = spawnAntAt(c.x, c.y, c);
@@ -124,6 +136,15 @@ function resetWorld(seed, scenario) {
           );
           c.trail[j] = 0.5;
         }
+  } else if (map === "drought") {
+    for (const [x, y, type, amount] of [
+      [78, 75, 1, 2],
+      [162, 75, 2, 1],
+      [30, 30, 1, 3],
+      [210, 120, 1, 3],
+      [200, 25, 2, 2],
+    ])
+      patch(x, y, 3, type, amount);
   } else {
     for (const x of [40, 200]) {
       patch(x, 48, map === "pass" ? 2 : 3, 0, 2);

@@ -94,6 +94,7 @@ function spawnAntAt(x, y, c = colonies[side]) {
     retreat: 0,
     assist: 0,
     detour: 0,
+    target: 0,
   };
   ants.push(a);
   return a;
@@ -110,5 +111,6 @@ const needProtein = (c) =>
 function feed(a) {
   const amount = Math.max(0, Math.min(a.c.sugar, 0.72 - a.fuel));
   a.c.sugar -= amount;
+  a.c.ledger.sugarEaten += amount;
   a.fuel += amount;
 }

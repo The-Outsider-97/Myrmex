@@ -44,8 +44,35 @@
 
     <aside class="panel">
 
-      <div class="actions"><select id="arena" aria-label="Map for next round"><option value="duel">Shared meadow</option><option value="lab">Feeder lab</option><option value="pass">Narrow pass</option><option value="solo">Solo colony</option></select><button class="btn" id="new">New round</button></div>
-      <div class="actions"><label class="tip">Round seed <input id="seed" type="number" min="1" max="2147483646" value="975" style="width:105px;background:#0a1424;color:white;border:1px solid #34516a;padding:6px;border-radius:4px"></label><button class="btn" id="shuffle">Shuffle</button></div>
+      <div class="actions"><select id="arena" aria-label="Map for next round"><option value="duel">Shared meadow</option><option value="lab">Feeder lab</option><option value="pass">Narrow pass</option><option value="solo">Solo colony</option><option value="drought">Drought survival</option></select><button class="btn" id="new">New round</button></div>
+      <div class="actions"><label class="tip">Round seed <input id="seed" type="number" min="1" max="2147483646" value="975"></label><button class="btn" id="shuffle">Shuffle</button></div>
+      <details id="checkpoints"><summary>Save, load &amp; compare</summary>
+        <div class="actions"><button class="btn" id="save-game">Save checkpoint</button><button class="btn" id="load-game">Load checkpoint</button></div>
+        <input type="file" id="load-file" accept=".json,application/json" hidden>
+        <label class="tip">Compare seed <input id="compare-seed" type="number" min="1" max="2147483646" value="6543"></label>
+        <label class="tip">Ticks <input id="compare-ticks" type="number" min="30" max="18000" value="1800"></label>
+        <div class="actions"><button class="btn" id="compare">Compare with round seed</button></div>
+        <div class="tip" id="compare-out" role="status"></div>
+        <div class="tip" id="save-status" role="status"></div>
+      </details>
+      <section id="slai" hidden aria-label="SLAI session">
+        <h2>SLAI session</h2>
+        <ul id="agents" class="tip"></ul>
+        <div class="actions"><select id="mode" aria-label="Controller mode">
+          <option value="advisory">SLAI advises (sandbox)</option>
+          <option value="human_vs_slai">You (Azure) vs SLAI</option>
+          <option value="slai_vs_slai">SLAI vs SLAI</option>
+        </select></div>
+        <div class="actions"><button class="btn primary" id="session-start">Start session</button><button class="btn" id="session-leave" disabled>Leave</button></div>
+        <div class="tip" id="session-status" role="status">Independent play: no controller is attached.</div>
+        <div id="advice"></div>
+        <div id="orders" hidden><div id="order-sites"></div><div class="actions"><button class="btn" id="order-send">Send recruitment order</button></div></div>
+        <div class="actions"><button class="btn" id="verify-replay" disabled>Verify replay</button><button class="btn" id="recover" disabled>Recover</button></div>
+        <label class="tip">Inspect tick <input id="inspect-tick" type="number" min="0" value="0"></label>
+        <div class="actions"><button class="btn" id="inspect-go" disabled>Show tick</button></div>
+        <h2>Interventions</h2>
+        <ol id="history" class="tip"></ol>
+      </section>
       <section id="lab" hidden>
       <h2>Feeder lab</h2><div class="tune"><strong>North</strong><select aria-label="North nectar" id="grade0"><option value="0">Dilute</option><option value="1">Medium</option><option value="2">Rich</option></select>
       <select aria-label="North spaces" id="slots0"><option value="1">1 spot</option><option value="2">2 spots</option><option value="3">3 spots</option><option value="4">4 spots</option><option value="5">5 spots</option><option value="6">6 spots</option><option value="7">7 spots</option><option value="8">8 spots</option></select></div>
@@ -53,7 +80,7 @@
       <select aria-label="South spaces" id="slots1"><option value="1">1 spot</option><option value="2">2 spots</option><option value="3">3 spots</option><option value="4">4 spots</option><option value="5">5 spots</option><option value="6">6 spots</option><option value="7">7 spots</option><option value="8">8 spots</option></select></div>
       <div id="output1"></div>
       <canvas id="plot" width="300" height="52"></canvas>
-      <div><b style="color:#f9ce70">North</b> / <b style="color:#b59aff">South</b> · loads per second, last 60 s</div>
+      <div><b class="c-north">North</b> / <b class="c-south">South</b> · loads per second, last 60 s</div>
       <div class="actions"><button id="swap" class="btn">Swap nectar</button><button id="export" class="btn">Save CSV</button></div>
       </section>
       <h2>Spawn &amp; trail target</h2>
@@ -84,7 +111,7 @@
       </div>
 
       <div id="efficiency" class="tip"></div>
-      <p class="tip"><b style="color:#90ed61">Green</b> mixed food · <b style="color:#ffcc47">Gold</b> nectar · <b style="color:#c386ff">Violet</b> protein. Expanding rings show clashes.</p>
+      <p class="tip"><b class="c-mixed">Green</b> mixed food · <b class="c-nectar">Gold</b> nectar · <b class="c-protein">Violet</b> protein. Expanding rings show clashes.</p>
       <p class="tip"><b>Space</b> pause / continue · <b>[ ]</b> speed · <b>.</b> step<br>R reset · C rain · 1–9 select tools</p>
       <details><summary>Field notes &amp; peer-reviewed research</summary>
       <p>Guide Azure or Coral by painting a trail from its nest. Both colonies can collect any food. First to 150 deliveries or last surviving colony wins. Continue after the result for free play. Narrow pass starts with faint trails at both entrances. Choose a map and click New round to switch. Reset restarts the current map and records the combined delivery score.</p>

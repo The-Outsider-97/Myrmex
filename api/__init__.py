@@ -1,10 +1,8 @@
-"""Local HTTP endpoints shared by the standalone and nested launchers."""
+"""HTTP behaviour shared by the standalone (Flask) and SLAI-hosted (shared server) launchers."""
 
 from contextlib import closing
 import sqlite3
 import time
-
-from flask import jsonify, request
 
 
 def counter(data, field, minimum=0):
@@ -14,40 +12,52 @@ def counter(data, field, minimum=0):
     return value
 
 
+def score_entry(data):
+    return counter(data, "score", 1), counter(data, "ants"), counter(data, "tick"), time.time()
+
+
+def leaderboard(path, entry=None):
+    """Store ``entry`` if given; return the rank of the new row, or the top ten."""
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with closing(sqlite3.connect(path)) as db, db:
+        db.row_factory = sqlite3.Row
+        db.execute("CREATE TABLE IF NOT EXISTS scores (id INTEGER PRIMARY KEY, "
+                   "score INTEGER, ants INTEGER, tick INTEGER, ts REAL)")
+        if entry:
+            key = db.execute("INSERT INTO scores(score,ants,tick,ts) VALUES(?,?,?,?)", entry).lastrowid
+            db.execute("DELETE FROM scores WHERE id NOT IN "
+                       "(SELECT id FROM scores ORDER BY score DESC, id LIMIT 10)")
+        rows = db.execute("SELECT * FROM scores ORDER BY score DESC, id LIMIT 10").fetchall()
+        if entry:
+            return next((i for i, row in enumerate(rows, 1) if row["id"] == key), None)
+        return [{k: row[k] for k in ("score", "ants", "tick", "ts")} for row in rows]
+
+
+def analysis(payload):
+    stats = payload.get("stats") if isinstance(payload, dict) else None
+    ants, stored, tick = (counter(stats, k) for k in ("ants", "stored", "tick"))
+    efficiency = stored / ants if ants else 0
+    verdict = "Idle" if not ants else "Delivering" if stored else "Searching"
+    return {"message": f"{stored} loads across {ants} ants at tick {tick}.",
+            "verdict": verdict, "efficiency": round(efficiency, 2)}
+
+
 def register(app, path):
+    from flask import jsonify, request
+
     @app.route("/api/leaderboard", methods=["GET", "POST"])
-    def leaderboard():
-        entry = None
-        if request.method == "POST":
-            data = request.get_json(silent=True)
-            try:
-                entry = counter(data, "score", 1), counter(data, "ants"), counter(data, "tick"), time.time()
-            except ValueError as exc:
-                return jsonify(ok=False, error=str(exc)), 400
-        path.parent.mkdir(parents=True, exist_ok=True)
-        with closing(sqlite3.connect(path)) as db, db:
-            db.row_factory = sqlite3.Row
-            db.execute("CREATE TABLE IF NOT EXISTS scores (id INTEGER PRIMARY KEY, "
-                       "score INTEGER, ants INTEGER, tick INTEGER, ts REAL)")
-            if entry:
-                key = db.execute("INSERT INTO scores(score,ants,tick,ts) VALUES(?,?,?,?)", entry).lastrowid
-                db.execute("DELETE FROM scores WHERE id NOT IN "
-                           "(SELECT id FROM scores ORDER BY score DESC, id LIMIT 10)")
-            rows = db.execute("SELECT * FROM scores ORDER BY score DESC, id LIMIT 10").fetchall()
-            if entry:
-                rank = next((i for i, row in enumerate(rows, 1) if row["id"] == key), None)
-                return jsonify(ok=True, rank=rank)
-            return jsonify([{k: row[k] for k in ("score", "ants", "tick", "ts")} for row in rows])
+    def scores():
+        if request.method == "GET":
+            return jsonify(leaderboard(path))
+        try:
+            entry = score_entry(request.get_json(silent=True))
+        except ValueError as exc:
+            return jsonify(ok=False, error=str(exc)), 400
+        return jsonify(ok=True, rank=leaderboard(path, entry))
 
     @app.post("/api/analyze")
     def analyze():
-        payload = request.get_json(silent=True)
-        stats = payload.get("stats") if isinstance(payload, dict) else None
         try:
-            ants, stored, tick = (counter(stats, k) for k in ("ants", "stored", "tick"))
+            return jsonify(analysis(request.get_json(silent=True)))
         except ValueError as exc:
             return jsonify(error=str(exc)), 400
-        efficiency = stored / ants if ants else 0
-        verdict = "Idle" if not ants else "Delivering" if stored else "Searching"
-        return jsonify(message=f"{stored} loads across {ants} ants at tick {tick}.",
-                       verdict=verdict, efficiency=round(efficiency, 2))

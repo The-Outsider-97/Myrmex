@@ -1,5 +1,6 @@
 let simSpeed = 1,
-  paused = false;
+  paused = false,
+  remote = null; // set by host.js while a server-side world is authoritative
 function reset() {
   resetWorld($("seed").value, map);
   $("seed").value = roundSeed;
@@ -60,6 +61,10 @@ function paint(e) {
     y = ((e.clientY - r.top) * H) / r.height;
   pointer = { x, y };
   if (!drag) return;
+  if (remote) {
+    remote.paint(x, y);
+    return;
+  }
   const n =
     drag.x === undefined || tool === "inspect"
       ? 1
@@ -113,6 +118,7 @@ const rates = [0.1, 0.25, 0.5, 1, 2, 4, 8, 16];
 const bar = document.getElementById("rates");
 function rate(i) {
   simSpeed = rates[i];
+  if (remote) remote.speed(simSpeed);
   for (const b of bar.children) {
     const active = bar.children[i] === b;
     b.classList.toggle("chosen", active);
@@ -128,6 +134,7 @@ rates.forEach((v, i) => {
 });
 rate(3);
 document.getElementById("step").onclick = () => {
+  if (remote) return remote.step();
   if (!paused) togglePause();
   tickSim();
   updateStats();
@@ -140,10 +147,12 @@ $("r-brush").addEventListener("input", (e) => {
   $("v-brush").textContent = brush;
 });
 $("r-cap").addEventListener("input", (e) => {
+  if (remote) return;
   antCap = +e.target.value;
   $("v-cap").textContent = antCap;
 });
 $("r-decay").addEventListener("input", (e) => {
+  if (remote) return remote.control({ action: "decay", value: +e.target.value });
   pheromoneDecay = +e.target.value;
   $("v-decay").textContent = pheromoneDecay.toFixed(4);
 });
@@ -157,19 +166,23 @@ $("azure").onclick = () => targetSide(0);
 $("coral").onclick = () => targetSide(1);
 for (let i = 0; i < 2; i++) {
   $("grade" + i).onchange = (e) => {
-    if (sources[i]) sources[i].grade = Number(e.target.value);
+    if (remote) remote.feeder(i);
+    else if (sources[i]) sources[i].grade = Number(e.target.value);
   };
   $("slots" + i).onchange = (e) => {
-    if (sources[i]) sources[i].limit = Number(e.target.value);
+    if (remote) remote.feeder(i);
+    else if (sources[i]) sources[i].limit = Number(e.target.value);
   };
 }
 $("swap").onclick = () => {
   if (!sources.length) return;
+  if (remote) return remote.swap();
   const [a, b] = sources;
   [a.grade, b.grade] = [b.grade, a.grade];
   syncLab();
 };
 $("export").onclick = () => {
+  if (remote) return remote.note("CSV export covers local rounds. Leave the session first.");
   const cols = [
     "seed",
     "tick",
@@ -204,19 +217,24 @@ $("shuffle").onclick = () => {
   $("seed").value = 1 + Math.floor(Math.random() * 2147483646);
 };
 $("new").onclick = () => {
+  if (remote) return remote.note("Leave the session before starting a local round.");
   map = $("arena").value;
   $("btn-reset").click();
   if (paused) togglePause();
 };
 // Buttons
 $("btn-pause").addEventListener("click", togglePause);
-$("btn-rain").addEventListener("click", rain);
+$("btn-rain").addEventListener("click", () =>
+  remote ? remote.control({ action: "rain" }) : rain(),
+);
 $("btn-reset").addEventListener("click", () => {
+  if (remote) return remote.note("Leave the session before resetting.");
   if (stored > 0) submitScore(stored);
   reset();
 });
 
 function togglePause() {
+  if (remote) return remote.toggle();
   paused = !paused;
   updateStats();
   lastTime = performance.now();
@@ -246,11 +264,8 @@ document.addEventListener("keydown", (e) => {
       ),
     );
   if (/^[1-9]$/.test(e.key)) $("tools").children[+e.key - 1].click();
-  if (e.key.toLowerCase() === "r") {
-    if (stored > 0) submitScore(stored);
-    reset();
-  }
-  if (e.key.toLowerCase() === "c") rain();
+  if (e.key.toLowerCase() === "r") $("btn-reset").click();
+  if (e.key.toLowerCase() === "c") $("btn-rain").click();
 });
 
 // ============================================================
@@ -266,6 +281,7 @@ function updateStats() {
   $("s-carry").textContent = c;
   $("s-tick").textContent = tick;
   $("efficiency").textContent = colonies
+    .filter((c) => !c.hidden)
     .map(
       (c) =>
         names[c.id] +
@@ -285,12 +301,22 @@ function updateStats() {
         c.denied +
         " blocked · " +
         c.rejected +
-        " declined",
+        " declined · " +
+        c.ledger.lostCarried +
+        " loads lost · " +
+        (c.ledger.picked
+          ? Math.round((100 * c.ledger.delivered) / c.ledger.picked)
+          : 0) +
+        "% of pickups delivered",
     )
     .join("  /  ");
   $("goal").textContent =
     result ||
-    (colonies.length === 1 ? "Solo exploration" : "First to 150 deliveries");
+    (map === "drought"
+      ? "Survive until tick 9000"
+      : colonies.length === 1
+        ? "Solo exploration"
+        : "First to 150 deliveries");
   $("clashes").textContent = result
     ? (paused ? "Continue for free play" : "Free play") +
       " · " +
@@ -302,8 +328,9 @@ function updateStats() {
       n = population(c);
     const eggs = c.brood.filter((e) => e.age < 6).length,
       pupae = c.brood.filter((e) => e.age >= 18).length;
-    const label =
-      c.sugar <= 0
+    const label = c.hidden
+      ? ""
+      : c.sugar <= 0
         ? " · Starving"
         : c.brood.some((e) => e.age >= 6 && e.age < 18 && e.missed > 0) &&
             c.protein < 1 / 6
@@ -315,12 +342,12 @@ function updateStats() {
       c.delivered +
       " loads · " +
       n +
-      " workers · " +
-      ants.filter((a) => a.c === c && a.nurse).length +
-      " nurses" +
+      (c.hidden ? " visible workers" : " workers · ") +
+      (c.hidden ? "" : ants.filter((a) => a.c === c && a.nurse).length + " nurses") +
       label;
-    const detail =
-      c.sugar.toFixed(1) +
+    const detail = c.hidden
+      ? "Rival stores are not visible"
+      : c.sugar.toFixed(1) +
       " sugar · " +
       c.protein.toFixed(1) +
       " protein · " +
@@ -401,7 +428,7 @@ function submitScore(score) {
   if (location.protocol === "http:")
     fetch("/api/leaderboard", {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
+      headers: { "Content-Type": "application/json", "X-SLAI-Myrmex": "1" },
       body: JSON.stringify(entry),
     }).catch(() => {});
   scores.sort((a, b) => b.score - a.score);
@@ -425,7 +452,8 @@ function loadLeaderboard() {
   if (location.protocol === "http:")
     fetch("/api/leaderboard")
       .then((r) => r.json())
-      .then((rows) => {
+      .then((body) => {
+        const rows = body.data ?? body;
         if (rows[0]?.score > Number($("s-best").textContent))
           $("s-best").textContent = rows[0].score;
       })
@@ -464,7 +492,7 @@ document.addEventListener("visibilitychange", () => {
 function loop(now) {
   const dt = Math.max(0, Math.min(150, now - lastTime));
   lastTime = now;
-  if (!paused && !document.hidden) {
+  if (!remote && !paused && !document.hidden) {
     accumulator += dt * simSpeed;
     const start = performance.now();
     while (

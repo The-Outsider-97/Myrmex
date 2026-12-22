@@ -41,6 +41,41 @@ Scenarios are `duel`, `pass`, `solo` and `lab`. Seed range is 1 through 21474836
 
 The loopback server is intended for local use. It has no authentication or authoritative score verification. No telemetry leaves the machine.
 
-## SLAI integration boundary
+## SLAI-hosted sessions
 
-The package entry point uses relative imports when nested. It does not patch sys.path, discover agents or start background services on import. The independent session interface lets a future SLAI worker observe, advance and apply bounded actions. Keep authorization, task routing, audit logging, lifecycle and model execution in existing SLAI services. Keep browser rendering outside the worker. Before enabling agent control, verify the host's current application and communication contracts and compare seeded outcomes with the standalone runner.
+`python -m applications.Myrmex` (from the SLAI root) serves the same client through `applications/tools/server` and adds controlled sessions. `--standalone` forces independent play; `python -m app` from this folder is always standalone.
+
+| Path | Responsibility |
+| --- | --- |
+| src/session-worker.mjs | One authoritative world per session, JSON lines over pipes |
+| app/sessions.py | Clock, command checks, replay log, save, load, recovery |
+| app/controllers.py | Spatial and Optimization agents (and Governance when required) |
+| app/hosted.py | Routes on the shared loopback server |
+| core/agency.js | Colony knowledge, directives, resource ledger, checkpoints, views |
+| configs/myrmex.yaml | Cadence, deadlines, limits, governance |
+
+The browser draws server views and never ticks a session world itself.
+
+### What a controller sees and does
+
+A controller receives its own colony's counts, the sites its workers have delivered from, the walked routes and its own recent clashes. A directive is a list of shares of idle workers per remembered site, with an expiry. Recruited workers get the remembered route and walk it. Controllers cannot move workers, add food or change physics.
+
+In *you vs SLAI* the view hides rival stores and anything away from your nest, workers and remembered sites, and you get one order per decision cadence. In *advisory* mode you see everything, may use the sandbox tools, and nothing is applied until you press Apply. *SLAI vs SLAI* is shown in full to the spectator.
+
+A command carries session, episode, colony, observation tick, action ID and expiry. A stale, duplicate, foreign or illegal command is rejected without changing the world. A late, failed or refused decision means hold: no replacement is computed. At high speeds some decisions expire; the counters show it. SLAI's `SharedMemory` is process-wide, so two colonies have separate agent instances but share that object; decisions use only the request passed to them.
+
+Replay re-runs the recorded commands at their ticks in a new process and compares a state hash, with no agent call. Save files hold a checkpoint plus that log under a SHA-256 checksum. The checksum detects damage, not deliberate forgery.
+
+### Governance
+
+`governance: "required"` in `configs/myrmex.yaml` sends each SLAI directive to the Governance Agent. The agent needs `SLAI_GOVERNANCE_IDENTITY_KEY` (32 bytes or more) to start. As SLAI is configured today it then returns BLOCK for Myrmex, because Myrmex sends no signed identity token and the `myrmex.colony_directive` capability is not registered. The directive is rejected and the world is unchanged. An allowed, governed path has not been built.
+
+## Troubleshooting
+
+| Message | Cause and action |
+| --- | --- |
+| `NOT READY <agent>: ...` from `--check` | The interpreter lacks that agent's dependencies. Use SLAI's `venv`. |
+| Node.js ... is required | Install Node.js 18 or newer and put it on PATH. |
+| The simulation failed; recover | The worker process ended. Recover returns to the last automatic checkpoint (every 600 ticks). |
+| decisions dropped | Decisions arrived after their deadline. Lower the speed or raise `decision_deadline_ticks`. |
+| This page needs the link | Open the URL with the token that the launcher printed. |

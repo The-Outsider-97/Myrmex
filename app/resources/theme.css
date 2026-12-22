@@ -661,3 +661,55 @@ body {
 #lab .actions {
   margin-top: 8px;
 }
+
+.panel input[type="number"] {
+  width: 105px;
+  background: #0a1424;
+  color: white;
+  border: 1px solid #34516a;
+  padding: 6px;
+  border-radius: 4px;
+}
+.panel section,
+.panel details {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.panel section[hidden] {
+  display: none;
+}
+#agents,
+#history {
+  padding-left: 18px;
+  overflow-wrap: anywhere;
+}
+#history {
+  max-height: 180px;
+  overflow-y: auto;
+}
+#advice:not(:empty),
+#session-status {
+  overflow-wrap: anywhere;
+}
+#order-sites label {
+  display: flex;
+  justify-content: space-between;
+  gap: 6px;
+  font-size: 12px;
+}
+.c-north {
+  color: #f9ce70;
+}
+.c-south {
+  color: #b59aff;
+}
+.c-mixed {
+  color: #90ed61;
+}
+.c-nectar {
+  color: #ffcc47;
+}
+.c-protein {
+  color: #c386ff;
+}

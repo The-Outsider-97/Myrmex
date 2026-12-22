@@ -26,6 +26,9 @@ def main(argv=None):
     parser = argparse.ArgumentParser(description="Run the Myrmex ant colony simulation")
     parser.add_argument("--port", type=int, default=8772, help="Local port (0 selects a free port)")
     parser.add_argument("--no-browser", action="store_true")
+    parser.add_argument("--standalone", action="store_true",
+                        help="independent play only, without SLAI services (the default outside applications.Myrmex)")
+    parser.add_argument("--slai", action="store_true", help="host inside SLAI (the default for applications.Myrmex)")
     actions = parser.add_mutually_exclusive_group()
     actions.add_argument("--check", action="store_true", help="Check resources and server imports")
     actions.add_argument("--export", type=Path, metavar="FILE.html", help="Build an offline game")
@@ -41,6 +44,14 @@ def main(argv=None):
         return 0
     if not 0 <= args.port <= 65535:
         parser.error("Port must be between 0 and 65535")
+    if args.standalone and args.slai:
+        parser.error("Choose --slai or --standalone")
+    if args.slai or (not args.standalone and __package__.startswith("applications.")):
+        if not __package__.startswith("applications."):
+            parser.error("Start SLAI mode from the SLAI folder: python -m applications.Myrmex")
+        from .hosted import run
+
+        return run(args)
     from werkzeug.serving import make_server
     app = create_app()
     if args.check:
