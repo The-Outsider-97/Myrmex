@@ -1,0 +1,115 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>MYRMEX — Colony Simulation</title>
+<style>/* THEME */</style>
+</head>
+<body>
+<div class="wrap">
+
+  <header>
+    <div class="brand">
+      <span class="dot"></span>MYRMEX
+      <small>colony rivalry</small>
+    </div>
+    <div class="stats">
+      <div class="stat"><b id="s-ants">0</b><span>ants</span></div>
+      <div class="stat"><b id="s-cap">0</b><span>cap / nest</span></div>
+      <div class="stat"><b id="s-stored">0</b><span>delivered</span></div>
+      <div class="stat"><b id="s-carry">0</b><span>carrying</span></div>
+      <div class="stat"><b id="s-tick">0</b><span>tick</span></div>
+      <div class="stat"><b id="s-best">0</b><span>best total</span></div>
+    </div>
+  </header>
+
+  <div class="deck">
+    <div class="transport"><button class="btn primary" id="btn-pause">Ⅱ Pause</button>
+    <button class="btn" id="step" title="Pause and advance one tick">Step +1</button></div>
+    <div class="transport" id="rates" aria-label="Playback speed"></div>
+    <span id="clock"></span><span id="measure"></span>
+  </div>
+  <div class="match">
+    <div class="team" id="left"></div>
+    <div id="objective"><b id="goal"></b><small id="clashes"></small></div>
+    <div class="team" id="right"></div>
+  </div>
+  <main>
+    <section class="stage">
+      <canvas id="cv"></canvas>
+      <div class="hint" id="hint">Loading colony…</div>
+      <div class="badge" id="pausedBadge">PAUSED</div>
+    </section>
+
+    <aside class="panel">
+
+      <div class="actions"><select id="arena" aria-label="Map for next round"><option value="duel">Shared meadow</option><option value="lab">Feeder lab</option><option value="pass">Narrow pass</option><option value="solo">Solo colony</option></select><button class="btn" id="new">New round</button></div>
+      <div class="actions"><label class="tip">Round seed <input id="seed" type="number" min="1" max="2147483646" value="975" style="width:105px;background:#0a1424;color:white;border:1px solid #34516a;padding:6px;border-radius:4px"></label><button class="btn" id="shuffle">Shuffle</button></div>
+      <section id="lab" hidden>
+      <h2>Feeder lab</h2><div class="tune"><strong>North</strong><select aria-label="North nectar" id="grade0"><option value="0">Dilute</option><option value="1">Medium</option><option value="2">Rich</option></select>
+      <select aria-label="North spaces" id="slots0"><option value="1">1 spot</option><option value="2">2 spots</option><option value="3">3 spots</option><option value="4">4 spots</option><option value="5">5 spots</option><option value="6">6 spots</option><option value="7">7 spots</option><option value="8">8 spots</option></select></div>
+      <div id="output0"></div><div class="tune"><strong>South</strong><select aria-label="South nectar" id="grade1"><option value="0">Dilute</option><option value="1">Medium</option><option value="2">Rich</option></select>
+      <select aria-label="South spaces" id="slots1"><option value="1">1 spot</option><option value="2">2 spots</option><option value="3">3 spots</option><option value="4">4 spots</option><option value="5">5 spots</option><option value="6">6 spots</option><option value="7">7 spots</option><option value="8">8 spots</option></select></div>
+      <div id="output1"></div>
+      <canvas id="plot" width="300" height="52"></canvas>
+      <div><b style="color:#f9ce70">North</b> / <b style="color:#b59aff">South</b> · loads per second, last 60 s</div>
+      <div class="actions"><button id="swap" class="btn">Swap nectar</button><button id="export" class="btn">Save CSV</button></div>
+      </section>
+      <h2>Spawn &amp; trail target</h2>
+      <div class="actions"><button class="btn" id="azure">Azure</button><button class="btn" id="coral">Coral</button></div>
+      <label class="tip"><input type="checkbox" checked id="signals"> Show trails and lures</label>
+      <div class="tools" id="tools"></div>
+      <div id="guide"></div>
+      <label class="slider">
+        <span>Brush <b id="v-brush">4</b></span>
+        <input id="r-brush" type="range" min="1" max="14" value="4">
+      </label>
+
+      <h2>Colony</h2>
+      <label class="slider">
+        <span>Colony cap <b id="v-cap">250</b></span>
+        <input id="r-cap" type="range" min="10" max="1000" step="10" value="250">
+      </label>
+
+      <label class="slider">
+        <span>Pheromone decay <b id="v-decay">0.9960</b></span>
+        <input id="r-decay" type="range" min="0.980" max="0.9995" step="0.0005" value="0.996">
+      </label>
+
+      <div class="actions">
+
+        <button id="btn-rain"  class="btn">🌧 Rain</button>
+        <button id="btn-reset" class="btn danger">↺ Reset</button>
+      </div>
+
+      <div id="efficiency" class="tip"></div>
+      <p class="tip"><b style="color:#90ed61">Green</b> mixed food · <b style="color:#ffcc47">Gold</b> nectar · <b style="color:#c386ff">Violet</b> protein. Expanding rings show clashes.</p>
+      <p class="tip"><b>Space</b> pause / continue · <b>[ ]</b> speed · <b>.</b> step<br>R reset · C rain · 1–9 select tools</p>
+      <details><summary>Field notes &amp; peer-reviewed research</summary>
+      <p>Guide Azure or Coral by painting a trail from its nest. Both colonies can collect any food. First to 150 deliveries or last surviving colony wins. Continue after the result for free play. Narrow pass starts with faint trails at both entrances. Choose a map and click New round to switch. Reset restarts the current map and records the combined delivery score.</p>
+      <p><b>Feeder lab.</b> Choose the map and start a new round. Both sites offer replenishing nectar. Compare one feeding space against five, then change the grades and swap them. The sites have matching starter trails. Painted food stays finite. Existing visitors finish at their original grade when settings change. Lower capacity limits new arrivals.</p>
+      <p>White rings indicate feeding. A full site sends workers exploring. A worker’s recent nectar experience changes acceptance of the next offer. Dilute, medium and rich loads yield 0.6, 1.4 and 2.4 sugar. Food taken counts as a pickup. Only successful returns score. CSV records per-second snapshots for up to the last hour plus the current tick, with cumulative pickup and refusal counts.</p>
+      <p><a href="https://doi.org/10.1371/journal.pone.0044501" target="_blank" rel="noopener">Feeder crowding (2012)</a> · Limited access can encourage switching by unsuccessful foragers. The game uses temporary random exploration.</p>
+      <p><a href="https://doi.org/10.7554/eLife.45450" target="_blank" rel="noopener">Reward contrast (2019)</a> · Prior rewards affect perceived value. Here a moving average represents experience.</p>
+      <p><a href="https://pubmed.ncbi.nlm.nih.gov/32093538/" target="_blank" rel="noopener">Occupied food sources (2020)</a> · Feeding nestmates reduce acceptance and return-trail marking in the model. The numerical weights and delays are game choices.</p>
+      <p>Repeat the same map, seed and settings for the same unattended round. Shuffle sets a seed for the next round. Pause and step to compare interventions at the same tick.</p>
+      <p>White workers nurse brood. Young nest residents take priority, but older workers can return to care. Inspect an ant to see its energy and age in simulation seconds. Hungry workers head home. At the nest, returning workers can share sugar with a hungry nestmate before storing the rest. A full nest slows departures.</p>
+      <p>Larvae need twelve meals. Missed feedings delay development, and extended deprivation kills brood. Workers can die from prolonged energy depletion or age. All timing, capacity, care thresholds and energy costs are compressed game parameters. These behaviours combine evidence across species.</p>
+      <p><a href="https://elifesciences.org/articles/31730" target="_blank" rel="noopener">Greenwald et al. (2018)</a> · Food sharing and foraging frequency. The game approximates crop feedback with individual energy and shared stores.</p>
+      <p><a href="https://pubmed.ncbi.nlm.nih.gov/25065838/" target="_blank" rel="noopener">Korczyńska et al. (2014)</a> · Age and flexible nursing roles in red wood ants.</p>
+      <p>Both sides use the same local rules. A coloured dot on a worker shows its load. Mixed food gives 1 sugar and 0.45 protein, nectar gives 2.4 sugar and protein patches give 2 protein. Starved workers slow down and eventually die. The queen needs sugar to lay eggs. Larvae need two protein and one sugar before developing further. The worker cap limits new arrivals per nest.</p>
+      <p>This model draws on black garden ants and broader ant nutrition research. Nest-specific trails, numerical odds, food budgets, compressed development, starvation and scoring are game assumptions. The queen is represented by egg production at the nest.</p>
+      <p><a href="https://agris.fao.org/search/en/providers/123777/records/6748bfc67625988a37204d62" target="_blank" rel="noopener">Fourcassié et al. (2012)</a> · Interference competition in <em>Lasius niger</em>. Rival contact interrupts foraging and draws nearby workers. Local numbers influence retreat. No nest-wide alarm is sent.</p>
+      <p><a href="https://pubmed.ncbi.nlm.nih.gov/19345104/" target="_blank" rel="noopener">Dussutour &amp; Simpson (2009)</a> · Communal nutrition. Worker sugar use and brood protein demand shape food choice.</p>
+      <p><a href="https://doi.org/10.1002/ece3.6520" target="_blank" rel="noopener">Growth and survival of the superorganism (2020)</a> · Diet and colony growth in <em>Lasius</em>.</p>
+      <p><a href="https://pmc.ncbi.nlm.nih.gov/articles/PMC3130237/" target="_blank" rel="noopener">Czaczkes et al. (2011)</a> · Workers move faster and straighter when route memory and trail cues coincide. Here they retrace a simplified record of their last successful return.</p>
+      <p><a href="https://pmc.ncbi.nlm.nih.gov/articles/PMC3627113/" target="_blank" rel="noopener">Czaczkes et al. (2013)</a> · Crowding reduces trail marking. Nearby workers approximate encounters here.</p>
+      <p><a href="https://scixplorer.org/abs/1993JIBeh...6..751B/abstract" target="_blank" rel="noopener">Beckers et al. (1993)</a> · Food quality affects recruitment. Here nectar increases the chance of marking on the return trip.</p>
+      </details>
+    </aside>
+  </main>
+</div>
+<script>/* GAME */</script>
+</body>
+</html>

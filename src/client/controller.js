@@ -1,0 +1,497 @@
+let simSpeed = 1,
+  paused = false;
+function reset() {
+  resetWorld($("seed").value, map);
+  $("seed").value = roundSeed;
+  $("lab").hidden = !sources.length;
+  syncLab();
+  $("coral").disabled = colonies.length === 1;
+  $("right").hidden = colonies.length === 1;
+  $("azure").click();
+  pointer = null;
+  drag = null;
+  accumulator = 0;
+  lastTime = performance.now();
+  updateStats();
+}
+const choices = [
+  [
+    "food",
+    "Food",
+    "Paint a patch of standard food. Each load adds one to storage.",
+  ],
+  ["wall", "Wall", "Draw a barrier. The nest and occupied cells stay open."],
+  ["erase", "Erase", "Clear terrain, food and trails. Workers stay in place."],
+  ["lure", "Lure", "Draw a temporary violet attractant for searching ants."],
+  ["spawn", "Spawn", "Add workers up to the colony cap."],
+  ["smite", "Smite", "Remove workers inside the brush."],
+  [
+    "nectar",
+    "Nectar",
+    "Paint golden food. Workers mark the way back more often.",
+  ],
+  [
+    "rough",
+    "Rough",
+    "Paint brown ground that slows workers in both directions.",
+  ],
+  [
+    "trail",
+    "Trail",
+    "Paint a green recruitment trail from the nest toward food.",
+  ],
+  [
+    "wipe",
+    "Wipe",
+    "Wash away local signals and traffic marks. Workers keep their memories.",
+  ],
+  ["remove", "Harvest", "Remove food and nectar without disturbing trails."],
+  ["inspect", "Inspect", "Select a worker to follow its progress."],
+  [
+    "protein",
+    "Protein",
+    "Violet food supports larvae. Workers also need sugar from nectar or mixed food.",
+  ],
+];
+let drag = null;
+function paint(e) {
+  const r = canvas.getBoundingClientRect();
+  const x = ((e.clientX - r.left) * W) / r.width,
+    y = ((e.clientY - r.top) * H) / r.height;
+  pointer = { x, y };
+  if (!drag) return;
+  const n =
+    drag.x === undefined || tool === "inspect"
+      ? 1
+      : Math.max(
+          1,
+          Math.ceil(Math.hypot(x - drag.x, y - drag.y) / (brush * 3)),
+        );
+  for (let k = 1; k <= n; k++)
+    applyBrush(
+      n === 1 ? x : drag.x + ((x - drag.x) * k) / n,
+      n === 1 ? y : drag.y + ((y - drag.y) * k) / n,
+    );
+  drag = pointer;
+}
+canvas.onpointerdown = (e) => {
+  if (e.button !== 0) return;
+  canvas.setPointerCapture(e.pointerId);
+  drag = {};
+  paint(e);
+};
+canvas.onpointermove = paint;
+canvas.onlostpointercapture =
+  canvas.onpointerup =
+  canvas.onpointercancel =
+    () => {
+      drag = null;
+    };
+canvas.onpointerleave = () => {
+  pointer = null;
+};
+const tools = document.getElementById("tools");
+choices.forEach(([key, name, help], i) => {
+  const b = document.createElement("button");
+  b.className = "tool";
+  b.dataset.tool = key;
+  b.title = help;
+  b.innerHTML = "<i>" + String(i + 1).padStart(2, "0") + "</i>" + name;
+  b.onclick = () => {
+    tool = key;
+    selected = null;
+    for (const t of tools.children) {
+      t.classList.toggle("active", t === b);
+      t.setAttribute("aria-pressed", String(t === b));
+    }
+    document.getElementById("guide").textContent = help;
+  };
+  tools.append(b);
+});
+tools.firstChild.click();
+const rates = [0.1, 0.25, 0.5, 1, 2, 4, 8, 16];
+const bar = document.getElementById("rates");
+function rate(i) {
+  simSpeed = rates[i];
+  for (const b of bar.children) {
+    const active = bar.children[i] === b;
+    b.classList.toggle("chosen", active);
+    b.setAttribute("aria-pressed", String(active));
+  }
+}
+rates.forEach((v, i) => {
+  const b = document.createElement("button");
+  b.className = "btn";
+  b.textContent = v + "×";
+  b.onclick = () => rate(i);
+  bar.append(b);
+});
+rate(3);
+document.getElementById("step").onclick = () => {
+  if (!paused) togglePause();
+  tickSim();
+  updateStats();
+};
+// Sliders
+const $ = (id) => document.getElementById(id);
+
+$("r-brush").addEventListener("input", (e) => {
+  brush = +e.target.value;
+  $("v-brush").textContent = brush;
+});
+$("r-cap").addEventListener("input", (e) => {
+  antCap = +e.target.value;
+  $("v-cap").textContent = antCap;
+});
+$("r-decay").addEventListener("input", (e) => {
+  pheromoneDecay = +e.target.value;
+  $("v-decay").textContent = pheromoneDecay.toFixed(4);
+});
+
+function targetSide(id) {
+  side = id;
+  $("azure").setAttribute("aria-pressed", String(!id));
+  $("coral").setAttribute("aria-pressed", String(!!id));
+}
+$("azure").onclick = () => targetSide(0);
+$("coral").onclick = () => targetSide(1);
+for (let i = 0; i < 2; i++) {
+  $("grade" + i).onchange = (e) => {
+    if (sources[i]) sources[i].grade = Number(e.target.value);
+  };
+  $("slots" + i).onchange = (e) => {
+    if (sources[i]) sources[i].limit = Number(e.target.value);
+  };
+}
+$("swap").onclick = () => {
+  if (!sources.length) return;
+  const [a, b] = sources;
+  [a.grade, b.grade] = [b.grade, a.grade];
+  syncLab();
+};
+$("export").onclick = () => {
+  const cols = [
+    "seed",
+    "tick",
+    "seconds",
+    "clashes",
+    "azure_delivered",
+    "azure_workers",
+    "coral_delivered",
+    "coral_workers",
+    ...["north", "south"].flatMap((n) =>
+      [
+        "grade",
+        "capacity",
+        "in_use",
+        "azure_pickups",
+        "coral_pickups",
+        "full",
+        "declined",
+      ].map((v) => n + "_" + v),
+    ),
+  ];
+  const rows = history.slice();
+  if (rows.at(-1)?.[1] === tick) rows.pop();
+  const csv = [cols, ...rows, snapshot()].map((r) => r.join(",")).join("\n");
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(new Blob([csv], { type: "text/csv" }));
+  a.download = "MYRMEX-feeders-" + roundSeed + ".csv";
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 3000);
+};
+$("shuffle").onclick = () => {
+  $("seed").value = 1 + Math.floor(Math.random() * 2147483646);
+};
+$("new").onclick = () => {
+  map = $("arena").value;
+  $("btn-reset").click();
+  if (paused) togglePause();
+};
+// Buttons
+$("btn-pause").addEventListener("click", togglePause);
+$("btn-rain").addEventListener("click", rain);
+$("btn-reset").addEventListener("click", () => {
+  if (stored > 0) submitScore(stored);
+  reset();
+});
+
+function togglePause() {
+  paused = !paused;
+  updateStats();
+  lastTime = performance.now();
+  accumulator = 0;
+  $("btn-pause").textContent = paused ? "▶ Continue" : "⏸ Pause";
+  $("pausedBadge").style.display = paused ? "block" : "none";
+}
+
+// Keyboard
+document.addEventListener("keydown", (e) => {
+  if (e.target.tagName === "SELECT" || e.target.id === "seed") return;
+  if (e.ctrlKey || e.altKey || e.metaKey) return;
+  if (e.key === " " && e.target.type !== "checkbox") {
+    e.preventDefault();
+    if (!e.repeat) togglePause();
+    return;
+  }
+  if (e.key === ".") $("step").click();
+  if (e.key === "[" || e.key === "]")
+    rate(
+      Math.max(
+        0,
+        Math.min(
+          rates.length - 1,
+          rates.indexOf(simSpeed) + (e.key === "]" ? 1 : -1),
+        ),
+      ),
+    );
+  if (/^[1-9]$/.test(e.key)) $("tools").children[+e.key - 1].click();
+  if (e.key.toLowerCase() === "r") {
+    if (stored > 0) submitScore(stored);
+    reset();
+  }
+  if (e.key.toLowerCase() === "c") rain();
+});
+
+// ============================================================
+//  STATS + BACKEND
+// ============================================================
+function updateStats() {
+  labPanel();
+  $("s-ants").textContent = ants.length;
+  $("s-cap").textContent = antCap;
+  $("s-stored").textContent = stored;
+  let c = 0;
+  for (let i = 0; i < ants.length; i++) if (ants[i].carrying) c++;
+  $("s-carry").textContent = c;
+  $("s-tick").textContent = tick;
+  $("efficiency").textContent = colonies
+    .map(
+      (c) =>
+        names[c.id] +
+        " · " +
+        c.born +
+        " emerged · " +
+        c.failed +
+        " brood lost · " +
+        c.losses +
+        " starved · " +
+        c.aged +
+        " aged out · " +
+        c.shares +
+        " food transfers · " +
+        c.retreats +
+        " retreats · " +
+        c.denied +
+        " blocked · " +
+        c.rejected +
+        " declined",
+    )
+    .join("  /  ");
+  $("goal").textContent =
+    result ||
+    (colonies.length === 1 ? "Solo exploration" : "First to 150 deliveries");
+  $("clashes").textContent = result
+    ? (paused ? "Continue for free play" : "Free play") +
+      " · " +
+      contacts +
+      " clashes"
+    : contacts + " clashes · " + events.length + " recent";
+  for (const c of colonies) {
+    const el = $(c.id ? "right" : "left"),
+      n = population(c);
+    const eggs = c.brood.filter((e) => e.age < 6).length,
+      pupae = c.brood.filter((e) => e.age >= 18).length;
+    const label =
+      c.sugar <= 0
+        ? " · Starving"
+        : c.brood.some((e) => e.age >= 6 && e.age < 18 && e.missed > 0) &&
+            c.protein < 1 / 6
+          ? " · Needs protein"
+          : "";
+    const text =
+      names[c.id] +
+      " · " +
+      c.delivered +
+      " loads · " +
+      n +
+      " workers · " +
+      ants.filter((a) => a.c === c && a.nurse).length +
+      " nurses" +
+      label;
+    const detail =
+      c.sugar.toFixed(1) +
+      " sugar · " +
+      c.protein.toFixed(1) +
+      " protein · " +
+      eggs +
+      " eggs · " +
+      (c.brood.length - eggs - pupae) +
+      " larvae · " +
+      pupae +
+      " pupae";
+    if (el.dataset.state !== text + detail) {
+      el.dataset.state = text + detail;
+      el.innerHTML =
+        "<b>" +
+        text +
+        '</b><progress max="150" value="' +
+        c.delivered +
+        '"></progress><span>' +
+        detail +
+        "</span>";
+    }
+  }
+  $("clock").textContent = simSpeed + "× · " + (tick / 30).toFixed(1) + " s";
+  $("measure").textContent =
+    ants.filter((a) => a.trips).length +
+    " experienced · " +
+    ants.filter((a) => a.route.length).length +
+    " retracing";
+  if (tool === "inspect") {
+    const a = selected;
+    $("guide").textContent = a
+      ? names[a.c.id] +
+        " · " +
+        (a.meal
+          ? "Feeding"
+          : a.avoid
+            ? "Exploring alternatives"
+            : a.nurse
+              ? "Nursing"
+              : a.fight
+                ? "Clashing"
+                : a.homing
+                  ? "Returning to feed"
+                  : a.search
+                    ? "Searching last patch"
+                    : a.retreat
+                      ? "Retreating"
+                      : a.assist
+                        ? "Joining clash"
+                        : a.wait
+                          ? "Resting"
+                          : a.carrying
+                            ? "Returning with " + foods[a.quality]
+                            : a.route.length
+                              ? "Retracing route"
+                              : "Searching") +
+        " · age " +
+        a.age +
+        " s · " +
+        Math.round((a.fuel / 0.72) * 100) +
+        "% energy · " +
+        a.trips +
+        " deliveries" +
+        (a.expected === undefined
+          ? ""
+          : " · expected sugar " + a.expected.toFixed(2)) +
+        " · " +
+        a.density +
+        " nearby · trail " +
+        sample(a.c.trail, a.x / 4, a.y / 4).toFixed(2)
+      : "Click near a worker to track it and see its remaining route.";
+  }
+}
+
+let scores = [];
+function submitScore(score) {
+  const entry = { score, ants: ants.length, tick, ts: Date.now() / 1000 };
+  scores.push(entry);
+  if (location.protocol === "http:")
+    fetch("/api/leaderboard", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(entry),
+    }).catch(() => {});
+  scores.sort((a, b) => b.score - a.score);
+  scores = scores.slice(0, 10);
+  try {
+    localStorage.setItem("myrmex.top10", JSON.stringify(scores));
+  } catch {}
+  $("s-best").textContent = Math.max(
+    scores[0].score,
+    Number($("s-best").textContent),
+  );
+}
+function loadLeaderboard() {
+  try {
+    scores = JSON.parse(localStorage.getItem("myrmex.top10") || "[]");
+  } catch {}
+  if (!Array.isArray(scores)) scores = [];
+  scores = scores.filter(
+    (row) => Number.isSafeInteger(row?.score) && row.score > 0,
+  );
+  if (location.protocol === "http:")
+    fetch("/api/leaderboard")
+      .then((r) => r.json())
+      .then((rows) => {
+        if (rows[0]?.score > Number($("s-best").textContent))
+          $("s-best").textContent = rows[0].score;
+      })
+      .catch(() => {});
+  $("s-best").textContent = scores[0]?.score || 0;
+}
+const TICK_MS = 1000 / 30;
+let lastPanel = 0,
+  paintedTick = -1,
+  dirty = true;
+// Keep the frame loop responsive without repeatedly rasterising an unchanged world.
+for (const name of [
+  "click",
+  "keydown",
+  "pointermove",
+  "pointerdown",
+  "pointerleave",
+  "input",
+  "change",
+  "visibilitychange",
+]) {
+  document.addEventListener(
+    name,
+    () => {
+      dirty = true;
+    },
+    true,
+  );
+}
+let lastTime = performance.now(),
+  accumulator = 0;
+document.addEventListener("visibilitychange", () => {
+  lastTime = performance.now();
+  accumulator = 0;
+});
+function loop(now) {
+  const dt = Math.max(0, Math.min(150, now - lastTime));
+  lastTime = now;
+  if (!paused && !document.hidden) {
+    accumulator += dt * simSpeed;
+    const start = performance.now();
+    while (
+      !paused &&
+      accumulator >= TICK_MS &&
+      performance.now() - start < 13
+    ) {
+      accumulator -= TICK_MS;
+      const previous = result;
+      tickSim();
+      if (result && !previous) togglePause();
+    }
+    accumulator = Math.min(accumulator, TICK_MS * 12);
+  }
+  if (!document.hidden && (dirty || paintedTick !== tick)) {
+    render();
+    paintedTick = tick;
+    if (paused || now - lastPanel > 90 || dirty) {
+      updateStats();
+      lastPanel = now;
+    }
+    dirty = false;
+  }
+  requestAnimationFrame(loop);
+}
+// ---- Boot ----
+reset();
+loadLeaderboard();
+$("hint").style.display = "none";
+requestAnimationFrame(loop);
