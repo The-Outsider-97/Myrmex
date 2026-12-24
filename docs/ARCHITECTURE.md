@@ -29,9 +29,24 @@ const after = experiment.advance(300);
 console.log({ before, after });
 ```
 
-Scenarios are `duel`, `pass`, `solo` and `lab`. Seed range is 1 through 2147483646. A single advance accepts zero through 100000 ticks. Paint uses canvas pixels, radius in cells (1–14) and zero-based colony index. The headless tools are food, nectar, protein, wall, rough, erase, remove, wipe, trail, lure, spawn and smite. Inspect belongs to the browser. The terrain brush may affect both colonies.
+Scenarios are `duel`, `pass`, `solo`, `lab` and `drought`. Seed range is 1 through 2147483646. A single advance accepts zero through 100000 ticks. Paint uses canvas pixels, radius in cells (1–14) and zero-based colony index. The headless tools are food, nectar, protein, wall, rough, erase, remove, wipe, trail, lure, spawn and smite. Inspect belongs to the browser. The terrain brush may affect both colonies.
 
 `observe()` returns detached version 1 JSON data with tick, scenario, seed, contacts, first result, colony metrics and feeder occupancy. It is an observation, insufficient for restoring a complete simulation. Each session owns its random state, workers and grids.
+
+## Round options and rules versions
+
+`createSimulation(scenario, seed, options)` accepts the options below; unknown keys are rejected (`core/species.js`).
+
+| Option | Values |
+| --- | --- |
+| `rules` | 2 (default) or 1, which reproduces the earlier game exactly |
+| `species` | two of `lasius`, `solenopsis`, `messor`, `formica` |
+| `brain` | 1 or 2 per colony: earlier or current ant behaviour |
+| `victory` | `{metric: ants\|loads\|sugar\|protein, target, basis: current\|total}` |
+| `size` | `standard` or `large` (1440 by 900; not Feeder Lab) |
+| `weather`, `predators`, `growth` | booleans, default false |
+
+Living workers are always counted as current, loads always as a total. Sugar and protein default to the total collected. Two colonies reaching the target on one tick is a draw. A colony that dies out ends a two-colony round; free play continues after any result.
 
 ## Local HTTP contract
 
@@ -64,7 +79,7 @@ In *you vs SLAI* the view hides rival stores and anything away from your nest, w
 
 A command carries session, episode, colony, observation tick, action ID and expiry. A stale, duplicate, foreign or illegal command is rejected without changing the world. A late, failed or refused decision means hold: no replacement is computed. At high speeds some decisions expire; the counters show it. SLAI's `SharedMemory` is process-wide, so two colonies have separate agent instances but share that object; decisions use only the request passed to them.
 
-Replay re-runs the recorded commands at their ticks in a new process and compares a state hash, with no agent call. Save files hold a checkpoint plus that log under a SHA-256 checksum. The checksum detects damage, not deliberate forgery.
+Replay re-runs the recorded commands at their ticks in a new process and compares a state hash, with no agent call. Save files hold a checkpoint plus that log under a SHA-256 checksum. Saves are version 2 and carry the round options; version 1 saves load and replay under rules 1. The checksum detects damage, not deliberate forgery.
 
 ### Governance
 

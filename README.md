@@ -28,7 +28,7 @@ Choose a fresh filename for each export. Export uses only Python's standard libr
 
 ## Play
 
-Select a map and click **New round**. Repeat the seed and settings for the same unattended simulation. Shuffle picks a new seed. A competitive round pauses at 150 deliveries or when only one colony remains. Continue for free play.
+Select a map and click **New round**. **Round setup** picks each colony's ant type, the victory goal, the map size, rain and heat, a predator, nest growth or the earlier "classic" rules. Repeat the seed and settings for the same unattended simulation. Shuffle picks a new seed. A competitive round pauses at 150 deliveries or when only one colony remains. Continue for free play.
 
 | Map | Experiment |
 | --- | --- |
@@ -49,7 +49,7 @@ python -m applications.Myrmex --check
 python -m applications.Myrmex
 ```
 
-The application can operate independently. No SLAI agent, model, credential or shared worker is invoked. See [architecture and integration](docs/ARCHITECTURE.md).
+Inside SLAI, sessions use the Spatial and Optimization agents; `--standalone` invokes no agent. See [architecture and integration](docs/ARCHITECTURE.md).
 
 ## Reproduce a simulation
 
@@ -65,7 +65,7 @@ Run from the Myrmex checkout.
 
 ```powershell
 .\.venv\Scripts\python.exe -m unittest discover -s tests_py -v
-node --test tests/simulation.test.mjs
+node --test tests/simulation.test.mjs tests/engine.test.mjs tests/rounds.test.mjs
 .\.venv\Scripts\python.exe -m pip install playwright
 .\.venv\Scripts\python.exe -m playwright install chromium
 .\.venv\Scripts\python.exe tests/browser.py
@@ -82,4 +82,4 @@ From the SLAI root, with SLAI's Python environment and Node.js 18 or newer:
 .\venv\Scripts\python.exe -m applications.Myrmex
 ```
 
-The page adds a *SLAI session* panel: SLAI advice, you against SLAI, or SLAI against SLAI, with replay, save and load. See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md). Tests: `python -m unittest discover -s tests_py -v` and `node --test tests/simulation.test.mjs tests/engine.test.mjs`.
+The page adds a *SLAI session* panel: SLAI advice, you against SLAI, or SLAI against SLAI, with replay, save and load. See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md). Tests: `python -m unittest discover -s tests_py -v` and `node --test tests/simulation.test.mjs tests/engine.test.mjs tests/rounds.test.mjs`.
