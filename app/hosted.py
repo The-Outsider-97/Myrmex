@@ -14,7 +14,7 @@ from applications.tools.storage import default_data_dir
 from .. import api
 from ..utils.config_loader import ConfigLoader
 from ..utils.model_loader import ModelLoader
-from ..utils.myrmex_errors import ValidationError
+from ..utils.myrmex_errors import SimulationError, ValidationError
 from ..utils.myrmex_helpers import choice, integer
 from .controllers import SlaiController
 from .resources import build_client
@@ -79,7 +79,8 @@ def build_router():
     def create(app, req):
         data = req.json()
         return app.sessions.create(mode=data.get("mode"), scenario=data.get("scenario"), seed=data.get("seed"),
-                                   ant_cap=data.get("antCap", 250)).summary()
+                                   ant_cap=data.get("antCap", 250),
+                                   options=data.get("options")).summary()
 
     @route("GET", "/api/sessions")
     def listing(app, req):
@@ -137,9 +138,12 @@ def build_router():
             seed = integer(run.get("seed"), "seed", 1, 2147483646)
             ticks = integer(run.get("ticks"), "ticks", 30, 18000)
             mode = choice(run.get("controller", "none"), "controller", ("none", "slai"))
+            options = run.get("options")
+            if options is not None and not isinstance(options, dict):
+                raise ValidationError("options must be an object")
             if mode == "slai":
                 game = app.sessions.create(mode="slai_vs_slai" if scenario in ("duel", "pass", "lab") else "advisory",
-                                           scenario=scenario, seed=seed)
+                                           scenario=scenario, seed=seed, options=options)
                 try:
                     if game.mode == "advisory":
                         raise ValidationError("A SLAI-controlled comparison needs a two-colony map")
@@ -151,8 +155,11 @@ def build_router():
             else:
                 from .sessions import run_replay
 
-                result = run_replay({"reset": {"scenario": scenario, "seed": seed}}, [], ticks,
-                                    app.sessions.settings["worker_timeout_s"])
+                try:
+                    result = run_replay({"reset": {"scenario": scenario, "seed": seed, "options": options or {}}}, [],
+                                        ticks, app.sessions.settings["worker_timeout_s"])
+                except SimulationError as exc:
+                    raise ValidationError(exc.message) from exc
                 counters = None
             out.append({"scenario": scenario, "seed": seed, "ticks": ticks, "controller": mode,
                         "counters": counters, "hash": result["hash"], "observe": result["observe"]})

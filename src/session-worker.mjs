@@ -9,11 +9,11 @@ const need = () => {
   return sim;
 };
 const operations = {
-  reset({ scenario, seed, antCap = 250 }) {
+  reset({ scenario, seed, antCap = 250, options }) {
     sim = createSimulation("duel", 1);
     if (!Number.isInteger(antCap) || antCap < 10 || antCap > 1000)
       throw new RangeError("Invalid cap");
-    sim = createSimulation(scenario, seed);
+    sim = createSimulation(scenario, seed, options);
     sim.setCap(antCap);
     return sim.observe();
   },

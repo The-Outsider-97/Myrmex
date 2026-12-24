@@ -20,6 +20,8 @@ SCENARIOS = ("duel", "pass", "lab", "solo", "drought")
 TWO_COLONY = ("duel", "pass", "lab")
 MODES = {"advisory": ("advisory", None), "human_vs_slai": ("human", "slai"), "slai_vs_slai": ("slai", "slai")}
 SPEEDS = (0.1, 0.25, 0.5, 1, 2, 4, 8, 16)
+SAVE_VERSIONS = (1, 2)
+CLASSIC = {"rules": 1}  # version 1 saves were played under these rules
 PAINT_TOOLS = ("food", "nectar", "protein", "wall", "erase", "wipe", "remove", "lure", "trail", "spawn", "smite", "rough")
 MAX_EVENTS = 20000
 MAX_TICK = 2_000_000
@@ -87,11 +89,16 @@ class Worker:
 
 
 class Session:
-    def __init__(self, settings, controller_factory, *, mode, scenario, seed, ant_cap=250, source=None):
+    def __init__(self, settings, controller_factory, *, mode, scenario, seed, ant_cap=250, options=None,
+                 source=None):
         choice(mode, "mode", MODES)
         choice(scenario, "scenario", SCENARIOS)
         integer(seed, "seed", 1, 2147483646)
         integer(ant_cap, "antCap", 10, 1000)
+        if options is not None and not isinstance(options, dict):
+            raise ValidationError("options must be an object")
+        self.options = dict(options or {})
+        self.width, self.height = (1440, 900) if self.options.get("size") == "large" else (960, 600)
         if mode != "advisory" and scenario not in TWO_COLONY:
             raise ValidationError("This mode needs a two-colony map")
         self.settings, self.mode, self.scenario, self.seed, self.ant_cap = settings, mode, scenario, seed, ant_cap
@@ -111,8 +118,12 @@ class Session:
         self.episode, self.closed = 1, False
         try:
             if source is None:
-                self.worker.call("reset", scenario=scenario, seed=seed, antCap=ant_cap)
-                self.base = {"reset": {"scenario": scenario, "seed": seed, "antCap": ant_cap}}
+                reset = {"scenario": scenario, "seed": seed, "antCap": ant_cap, "options": self.options}
+                try:
+                    self.worker.call("reset", **reset)
+                except SimulationError as exc:  # the engine is the one validator of round options
+                    raise ValidationError(exc.message) from exc
+                self.base = {"reset": reset}
                 self.log = []
             else:
                 self.base, self.log = source["base"], list(source["log"])
@@ -289,7 +300,7 @@ class Session:
                 self._sandbox()
                 if action == "paint":
                     args = {"tool": choice(data.get("tool"), "tool", PAINT_TOOLS),
-                            "x": finite(data.get("x"), "x", 0, 959.999), "y": finite(data.get("y"), "y", 0, 599.999),
+                            "x": finite(data.get("x"), "x", 0, self.width - 0.001), "y": finite(data.get("y"), "y", 0, self.height - 0.001),
                             "radius": integer(data.get("radius"), "radius", 1, 14),
                             "colony": integer(data.get("colony"), "colony", 0, 1)}
                 elif action == "decay":
@@ -348,7 +359,7 @@ class Session:
     def summary(self):
         ms = sorted(self.latencies)
         return {
-            "id": self.id, "episode": self.episode, "mode": self.mode, "scenario": self.scenario, "seed": self.seed,
+            "id": self.id, "options": self.options, "episode": self.episode, "mode": self.mode, "scenario": self.scenario, "seed": self.seed,
             "tick": self.tick, "result": self.result, "status": self.status, "speed": self.speed, "error": self.error,
             "owners": {str(k): v for k, v in self.owners.items()}, "counters": dict(self.counters),
             "latencyMs": {"calls": len(ms), "median": round(ms[len(ms) // 2], 1) if ms else None,
@@ -361,7 +372,7 @@ class Session:
     def save(self):
         with self.lock:
             self._usable()
-            body = {"format": "myrmex-save", "version": 1, "mode": self.mode, "scenario": self.scenario,
+            body = {"format": "myrmex-save", "version": 2, "options": self.options, "mode": self.mode, "scenario": self.scenario,
                     "seed": self.seed, "antCap": self.ant_cap, "tick": self.tick,
                     "checkpoint": self.worker.call("checkpoint"), "base": self.base, "log": self.log,
                     "hash": self.worker.call("hash")}
@@ -457,15 +468,21 @@ class SessionManager:
 
     def load(self, data):
         """Open a saved game as a new session. A damaged file changes nothing."""
-        if not isinstance(data, dict) or data.get("format") != "myrmex-save" or data.get("version") != 1:
+        if not isinstance(data, dict) or data.get("format") != "myrmex-save" or data.get("version") not in SAVE_VERSIONS:
             raise StorageError("Not a Myrmex save, or an unsupported version")
         body = {k: v for k, v in data.items() if k != "sha256"}
         try:
             if digest(body) != data.get("sha256"):
                 raise StorageError("The save file is damaged (checksum mismatch)")
             source = {"checkpoint": body["checkpoint"], "base": body["base"], "log": body["log"]}
+            if body["version"] == 1:
+                options = dict(CLASSIC)
+                if "reset" in source["base"]:  # so that replay uses the rules the game was played under
+                    source["base"] = {"reset": {**source["base"]["reset"], "options": dict(CLASSIC)}}
+            else:
+                options = body["options"]
             return self.create(mode=body["mode"], scenario=body["scenario"], seed=body["seed"],
-                               ant_cap=body["antCap"], source=source)
+                               ant_cap=body["antCap"], options=options, source=source)
         except (KeyError, TypeError, ValueError, SimulationError) as exc:
             raise StorageError("The save file is damaged", cause=exc) from exc
 

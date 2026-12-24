@@ -21,7 +21,8 @@ try:
     from applications.tools.errors import AppError
     from applications.Myrmex.app.controllers import SlaiController
     from applications.Myrmex.app.hosted import HostedApp, make_server
-    from applications.Myrmex.utils.myrmex_errors import ActionError, LifecycleError, MyrmexError, StorageError
+    from applications.Myrmex.utils.myrmex_errors import ActionError, LifecycleError, MyrmexError, StorageError, ValidationError
+    from applications.Myrmex.utils.myrmex_helpers import digest
 except ImportError as exc:  # standalone checkout
     raise unittest.SkipTest(f"SLAI host is not importable: {exc}")
 
@@ -138,9 +139,39 @@ class CommandBoundary(Base):
         self.assertEqual(game.worker.call("hash"), other.worker.call("hash"))
         self.assertTrue(other.replay()["matches"])
         count = len(self.app.sessions.sessions)
-        for broken in ({}, {**saved, "tick": 1}, {**saved, "version": 2}):
+        for broken in ({}, {**saved, "tick": 1}, {**saved, "version": 3}):
             with self.assertRaises(StorageError):
                 self.app.sessions.load(broken)
+        self.assertEqual(len(self.app.sessions.sessions), count)
+
+    def test_version_one_save_keeps_classic_rules(self):
+        game = self.app.sessions.create(mode="slai_vs_slai", scenario="duel", seed=975, options={"rules": 1})
+        game.step(700)
+        saved = json.loads(json.dumps(game.save()))
+        old = {k: v for k, v in saved.items() if k not in ("sha256", "options")}
+        old["version"] = 1
+        old["base"] = {"reset": {k: v for k, v in old["base"]["reset"].items() if k != "options"}}
+        old["sha256"] = digest(old)
+        other = self.app.sessions.load(old)
+        self.assertEqual(other.options, {"rules": 1})
+        self.assertEqual(game.worker.call("hash"), other.worker.call("hash"))
+        self.assertTrue(other.replay()["matches"])
+
+    def test_round_options_survive_save_load_and_replay(self):
+        options = {"species": ["solenopsis", "formica"], "size": "large", "weather": True, "predators": True,
+                   "growth": True, "victory": {"metric": "sugar", "target": 400}}
+        game = self.app.sessions.create(mode="slai_vs_slai", scenario="duel", seed=7, options=options)
+        game.step(2700)
+        self.assertTrue(game.replay()["matches"])
+        other = self.app.sessions.load(json.loads(json.dumps(game.save())))
+        self.assertEqual(other.options, options)
+        game.step(600)
+        other.step(600)
+        self.assertEqual(game.worker.call("hash"), other.worker.call("hash"))
+        count = len(self.app.sessions.sessions)
+        for bad in ({"species": ["ant", "ant"]}, {"nope": 1}, []):
+            with self.assertRaises(ValidationError):
+                self.app.sessions.create(mode="slai_vs_slai", scenario="duel", seed=7, options=bad)
         self.assertEqual(len(self.app.sessions.sessions), count)
 
     def test_limits_and_shutdown(self):
