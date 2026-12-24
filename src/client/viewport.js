@@ -9,8 +9,18 @@ const offscreen = document.createElement("canvas");
 offscreen.width = GRID_W;
 offscreen.height = GRID_H;
 const offCtx = offscreen.getContext("2d");
-const imgData = offCtx.createImageData(GRID_W, GRID_H);
-const imgBytes = imgData.data;
+let imgData = offCtx.createImageData(GRID_W, GRID_H);
+let imgBytes = imgData.data;
+// Large maps have more cells; the page scales the canvas to fit.
+function fitCanvas() {
+  if (canvas.width === W && offscreen.width === GRID_W) return;
+  canvas.width = W;
+  canvas.height = H;
+  offscreen.width = GRID_W;
+  offscreen.height = GRID_H;
+  imgData = offCtx.createImageData(GRID_W, GRID_H);
+  imgBytes = imgData.data;
+}
 
 function syncLab() {
   for (const f of sources) {
@@ -82,6 +92,7 @@ function labPanel() {
     }
 }
 function render() {
+  fitCanvas();
   ctx.fillStyle = "#0a0e1a";
   ctx.fillRect(0, 0, W, H);
 
@@ -97,7 +108,11 @@ function render() {
     const fd = foodGrid[i];
 
     let r, g, b;
-    if (w) {
+    if (w === 2) {
+      r = 30;
+      g = 76;
+      b = 132;
+    } else if (w) {
       r = 95;
       g = 110;
       b = 136;
@@ -147,7 +162,12 @@ function render() {
     ctx.fillStyle = colors[c.id] + "25";
     ctx.fill();
     ctx.fillStyle = colors[c.id];
-    ctx.fillText(names[c.id], c.x, c.y - 33);
+    ctx.fillText(names[c.id] + " · " + SPECIES[c.species].latin, c.x, c.y - 33);
+    for (let k = 1; k <= c.level; k++) {
+      ctx.beginPath();
+      ctx.arc(c.x, c.y, 24 + 4 * k, 0, Math.PI * 2);
+      ctx.stroke();
+    }
   }
   ctx.lineWidth = 1;
   drawLab();
@@ -181,6 +201,23 @@ function render() {
       ctx.fill();
     }
     ctx.restore();
+  }
+  if (env.predator) {
+    const p = env.predator;
+    ctx.fillStyle = "#c01838";
+    ctx.strokeStyle = "#ffd0d8";
+    ctx.beginPath();
+    ctx.arc(p.x, p.y, 6, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+    ctx.fillStyle = "#ffd0d8";
+    ctx.fillText("Predator", p.x, p.y - 10);
+  }
+  if (env.sky !== "clear") {
+    ctx.fillStyle = env.sky === "rain" ? "#5a7ac822" : "#ff782818";
+    ctx.fillRect(0, 0, W, H);
+    ctx.fillStyle = "#ffffff";
+    ctx.fillText(env.sky === "rain" ? "Rain: trails wash out, workers slow" : "Heat: workers slow outside", W / 2, 18);
   }
   if (selected) {
     ctx.strokeStyle = "#fff";

@@ -47,6 +47,32 @@ def play(browser, url):
         with page.expect_response(lambda r: r.url.endswith("/leaderboard") and r.request.method == "POST") as response:
             page.click("#btn-reset")
         assert response.value.json()["ok"]
+    page.click("#setup summary")
+    page.select_option("#arena", "duel")
+    page.select_option("#species0", "solenopsis")
+    page.select_option("#species1", "messor")
+    assert "Fire" not in page.inner_text("#about1")
+    page.select_option("#size", "large")
+    for box in ("#weather", "#predators", "#growth"):
+        page.check(box)
+    page.select_option("#metric", "protein")
+    assert page.input_value("#target") == "300"
+    page.fill("#target", "0")
+    page.click("#new")
+    assert "Round not started" in page.inner_text("#setup-status")
+    page.fill("#target", "25")
+    page.click("#new")
+    assert page.inner_text("#setup-status") == ""
+    assert page.evaluate("document.querySelector('#cv').width") == 1440
+    assert "First to 25 protein collected" in page.inner_text("#goal")
+    assert "Fire ant" in page.inner_text("#left") and "Harvester ant" in page.inner_text("#right")
+    page.wait_for_function("document.querySelector('#goal').textContent.match(/won|Draw/)", timeout=90000)
+    page.select_option("#metric", "")
+    page.check("#classic")
+    assert page.is_disabled("#species0")
+    page.click("#new")
+    assert page.evaluate("document.querySelector('#cv').width") == 960
+    page.uncheck("#classic")
     for button in page.locator(".tool").all():
         button.click()
         page.locator("#cv").click(position={"x": 120, "y": 140})

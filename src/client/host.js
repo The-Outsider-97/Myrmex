@@ -49,6 +49,7 @@ $("load-file").onchange = async (e) => {
       if (!paused) togglePause();
       $("seed").value = roundSeed;
       $("arena").value = map;
+      writeOptions(config);
       $("lab").hidden = !sources.length;
       syncLab();
       $("coral").disabled = colonies.length === 1;
@@ -79,16 +80,23 @@ $("compare").onclick = async () => {
     return note("compare-out", "Enter valid seeds and 30 to 18000 ticks.");
   note("compare-out", "Running…");
   await new Promise((done) => setTimeout(done, 30));
+  let options;
+  try {
+    options = readOptions(scenario);
+    roundOptions(options, scenario);
+  } catch (error) {
+    return note("compare-out", error.message);
+  }
   // Runs in this world, then puts the current round back exactly as it was.
   const held = remote ? null : checkpoint();
   try {
     let lines;
     if (hostedPage) {
-      const runs = await api("POST", "/api/experiments", { runs: seeds.map((seed) => ({ scenario, seed, ticks })) });
+      const runs = await api("POST", "/api/experiments", { runs: seeds.map((seed) => ({ scenario, seed, ticks, options })) });
       lines = runs.map((r) => describe(r.seed, r.observe));
     } else {
       lines = seeds.map((seed) => {
-        resetWorld(seed, scenario);
+        resetWorld(seed, scenario, options);
         for (let i = 0; i < ticks; i++) tickSim();
         return describe(seed, observe());
       });
@@ -234,6 +242,8 @@ async function openSession(state) {
   orderKey = "";
   for (const id of ["session-leave", "verify-replay", "inspect-go"]) $(id).disabled = false;
   $("seed").value = state.seed;
+  $("arena").value = state.scenario;
+  writeOptions(state.options);
   $("coral").disabled = !["duel", "pass", "lab"].includes(state.scenario);
   $("right").hidden = $("coral").disabled;
   session(state);
@@ -281,6 +291,7 @@ if (hostedPage) {
           scenario: $("arena").value,
           seed: Number($("seed").value),
           antCap: Number($("r-cap").value),
+          options: readOptions($("arena").value),
         }),
       );
       remote.speed(simSpeed);

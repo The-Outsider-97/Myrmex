@@ -1,8 +1,82 @@
 let simSpeed = 1,
   paused = false,
   remote = null; // set by host.js while a server-side world is authoritative
-function reset() {
-  resetWorld($("seed").value, map);
+const $ = (id) => document.getElementById(id);
+// Round setup: what the next round will be played with.
+function readOptions(scenario) {
+  const classic = $("classic").checked,
+    metric = $("metric").value;
+  const victory = metric
+    ? { metric, target: Number($("target").value), basis: $("basis").value }
+    : null;
+  if (classic) return { rules: 1, victory };
+  return {
+    species: [$("species0").value, $("species1").value],
+    size: scenario === "lab" ? "standard" : $("size").value,
+    weather: $("weather").checked,
+    predators: $("predators").checked,
+    growth: $("growth").checked,
+    victory,
+  };
+}
+function describeSpecies() {
+  for (const i of [0, 1]) {
+    const s = SPECIES[$("species" + i).value];
+    $("about" + i).textContent = names[i] + ": " + s.strength + ". Weak: " + s.weakness + ".";
+  }
+}
+function syncVictory() {
+  const metric = $("metric").value;
+  $("target").disabled = !metric;
+  $("basis").disabled = !metric || metric === "ants" || metric === "loads";
+  if (metric === "ants") $("basis").value = "current";
+  if (metric === "loads") $("basis").value = "total";
+}
+function writeOptions(o) {
+  $("classic").checked = o.rules === 1;
+  if (o.species) [0, 1].forEach((i) => ($("species" + i).value = o.species[i]));
+  $("size").value = o.size || "standard";
+  for (const key of ["weather", "predators", "growth"]) $(key).checked = !!o[key];
+  $("metric").value = o.victory?.metric || "";
+  if (o.victory) {
+    $("target").value = o.victory.target;
+    $("basis").value = o.victory.basis;
+  }
+  syncClassic();
+  syncVictory();
+  describeSpecies();
+}
+function syncClassic() {
+  for (const key of ["species0", "species1", "size", "weather", "predators", "growth"])
+    $(key).disabled = $("classic").checked;
+}
+for (const i of [0, 1]) {
+  for (const [key, s] of Object.entries(SPECIES))
+    $("species" + i).add(new Option(s.name + " (" + s.latin + ")", key));
+  $("species" + i).onchange = describeSpecies;
+}
+describeSpecies();
+$("classic").onchange = syncClassic;
+$("metric").onchange = () => {
+  const m = METRICS[$("metric").value];
+  if (m) {
+    $("target").value = m.target;
+    $("target").min = m.min;
+    $("target").max = m.max;
+    $("basis").value = "total";
+  }
+  syncVictory();
+};
+syncVictory();
+function reset(scenario = map) {
+  try {
+    resetWorld($("seed").value, scenario, readOptions(scenario));
+  } catch (error) {
+    $("setup-status").textContent = "Round not started: " + error.message;
+    return false;
+  }
+  $("setup-status").textContent = "";
+  shownGoal = null;
   $("seed").value = roundSeed;
   $("lab").hidden = !sources.length;
   syncLab();
@@ -14,6 +88,7 @@ function reset() {
   accumulator = 0;
   lastTime = performance.now();
   updateStats();
+  return true;
 }
 const choices = [
   [
@@ -140,7 +215,6 @@ document.getElementById("step").onclick = () => {
   updateStats();
 };
 // Sliders
-const $ = (id) => document.getElementById(id);
 
 $("r-brush").addEventListener("input", (e) => {
   brush = +e.target.value;
@@ -218,9 +292,8 @@ $("shuffle").onclick = () => {
 };
 $("new").onclick = () => {
   if (remote) return remote.note("Leave the session before starting a local round.");
-  map = $("arena").value;
-  $("btn-reset").click();
-  if (paused) togglePause();
+  if (stored > 0) submitScore(stored);
+  if (reset($("arena").value) && paused) togglePause();
 };
 // Buttons
 $("btn-pause").addEventListener("click", togglePause);
@@ -245,7 +318,7 @@ function togglePause() {
 
 // Keyboard
 document.addEventListener("keydown", (e) => {
-  if (e.target.tagName === "SELECT" || e.target.id === "seed") return;
+  if (e.target.tagName === "SELECT" || e.target.type === "number") return;
   if (e.ctrlKey || e.altKey || e.metaKey) return;
   if (e.key === " " && e.target.type !== "checkbox") {
     e.preventDefault();
@@ -294,6 +367,8 @@ function updateStats() {
         " starved · " +
         c.aged +
         " aged out · " +
+        (c.predation || 0) +
+        " taken by predators · " +
         c.shares +
         " food transfers · " +
         c.retreats +
@@ -310,13 +385,22 @@ function updateStats() {
         "% of pickups delivered",
     )
     .join("  /  ");
+  const board = remote && shownGoal ? shownGoal : scoreboard();
+  const aim = board
+    ? "First to " +
+      board.target +
+      " " +
+      METRICS[board.metric].label +
+      (board.metric === "ants" || board.metric === "loads"
+        ? ""
+        : board.basis === "total"
+          ? " collected"
+          : " in store")
+    : "";
   $("goal").textContent =
     result ||
-    (map === "drought"
-      ? "Survive until tick 9000"
-      : colonies.length === 1
-        ? "Solo exploration"
-        : "First to 150 deliveries");
+    aim ||
+    (map === "drought" ? "Survive until tick 9000" : "Solo exploration");
   $("clashes").textContent = result
     ? (paused ? "Continue for free play" : "Free play") +
       " · " +
@@ -336,12 +420,17 @@ function updateStats() {
             c.protein < 1 / 6
           ? " · Needs protein"
           : "";
+    const value = board ? (board.values[c.id] ?? 0) : c.delivered;
     const text =
       names[c.id] +
       " · " +
+      SPECIES[c.species].name +
+      " · " +
+      (board && board.basis && board.metric !== "loads" && board.metric !== "ants" ? value + " / " + board.target + " " + METRICS[board.metric].label + " · " : "") +
       c.delivered +
       " loads · " +
       n +
+      (board?.metric === "ants" && !c.hidden ? " / " + board.target : "") +
       (c.hidden ? " visible workers" : " workers · ") +
       (c.hidden ? "" : ants.filter((a) => a.c === c && a.nurse).length + " nurses") +
       label;
@@ -362,8 +451,10 @@ function updateStats() {
       el.innerHTML =
         "<b>" +
         text +
-        '</b><progress max="150" value="' +
-        c.delivered +
+        '</b><progress max="' +
+        (board ? board.target : 150) +
+        '" value="' +
+        value +
         '"></progress><span>' +
         detail +
         "</span>";

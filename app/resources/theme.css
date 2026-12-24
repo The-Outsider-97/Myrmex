@@ -713,3 +713,19 @@ body {
 .c-protein {
   color: #c386ff;
 }
+
+#setup label.tip {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+}
+
+#setup select,
+#setup input[type="number"] {
+  max-width: 60%;
+}
+
+#setup label.tip:has(input[type="checkbox"]) {
+  justify-content: flex-start;
+}

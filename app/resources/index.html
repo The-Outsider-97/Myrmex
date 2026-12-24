@@ -46,6 +46,22 @@
 
       <div class="actions"><select id="arena" aria-label="Map for next round"><option value="duel">Shared meadow</option><option value="lab">Feeder lab</option><option value="pass">Narrow pass</option><option value="solo">Solo colony</option><option value="drought">Drought survival</option></select><button class="btn" id="new">New round</button></div>
       <div class="actions"><label class="tip">Round seed <input id="seed" type="number" min="1" max="2147483646" value="975"></label><button class="btn" id="shuffle">Shuffle</button></div>
+      <details id="setup"><summary>Round setup: ant types, goal, world</summary>
+        <label class="tip">Azure ants <select id="species0"></select></label>
+        <div class="tip" id="about0"></div>
+        <label class="tip">Coral ants <select id="species1"></select></label>
+        <div class="tip" id="about1"></div>
+        <label class="tip">Victory goal <select id="metric"><option value="">Map default</option><option value="ants">Living workers</option><option value="loads">Food loads delivered</option><option value="sugar">Sugar</option><option value="protein">Protein</option></select></label>
+        <label class="tip">Target <input id="target" type="number" value="70"></label>
+        <label class="tip">Counted as <select id="basis"><option value="total">Total collected</option><option value="current">In store now</option></select></label>
+        <label class="tip">Map size <select id="size"><option value="standard">Standard</option><option value="large">Large (not Feeder lab)</option></select></label>
+        <label class="tip"><input type="checkbox" id="weather"> Rain and heat</label>
+        <label class="tip"><input type="checkbox" id="predators"> Predator</label>
+        <label class="tip"><input type="checkbox" id="growth"> Nest growth (costs sugar, raises brood room)</label>
+        <label class="tip"><input type="checkbox" id="classic"> Classic rules (before this update)</label>
+        <div class="tip">Living workers count what is alive now. Food loads are always a total. If both reach the target on one tick the round is a draw. Changes apply to the next round or session.</div>
+      </details>
+      <div class="tip" id="setup-status" role="status"></div>
       <details id="checkpoints"><summary>Save, load &amp; compare</summary>
         <div class="actions"><button class="btn" id="save-game">Save checkpoint</button><button class="btn" id="load-game">Load checkpoint</button></div>
         <input type="file" id="load-file" accept=".json,application/json" hidden>
@@ -114,7 +130,8 @@
       <p class="tip"><b class="c-mixed">Green</b> mixed food · <b class="c-nectar">Gold</b> nectar · <b class="c-protein">Violet</b> protein. Expanding rings show clashes.</p>
       <p class="tip"><b>Space</b> pause / continue · <b>[ ]</b> speed · <b>.</b> step<br>R reset · C rain · 1–9 select tools</p>
       <details><summary>Field notes &amp; peer-reviewed research</summary>
-      <p>Guide Azure or Coral by painting a trail from its nest. Both colonies can collect any food. First to 150 deliveries or last surviving colony wins. Continue after the result for free play. Narrow pass starts with faint trails at both entrances. Choose a map and click New round to switch. Reset restarts the current map and records the combined delivery score.</p>
+      <p><b>Ant types.</b> Trait sizes are game choices. Sources for their direction: <a href="https://doi.org/10.1007/BF01201674" target="_blank" rel="noopener">Beckers et al. (1993)</a>, <a href="https://doi.org/10.1034/j.1600-0706.2000.900204.x" target="_blank" rel="noopener">Morrison (2000)</a>, <a href="https://doi.org/10.1093/ee/16.3.802" target="_blank" rel="noopener">Porter &amp; Tschinkel (1987)</a>, <a href="https://doi.org/10.1007/s000400050009" target="_blank" rel="noopener">Detrain et al. (2000)</a> and <a href="https://doi.org/10.1002/ece3.2834" target="_blank" rel="noopener">Brütsch et al. (2017)</a>. See docs/RESEARCH.md for limits.</p>
+      <p>Guide Azure or Coral by painting a trail from its nest. Both colonies can collect any food. By default, first to 150 deliveries or last surviving colony wins; Round setup changes the goal. Continue after the result for free play. Narrow pass starts with faint trails at both entrances. Choose a map and click New round to switch. Reset restarts the current map and records the combined delivery score.</p>
       <p><b>Feeder lab.</b> Choose the map and start a new round. Both sites offer replenishing nectar. Compare one feeding space against five, then change the grades and swap them. The sites have matching starter trails. Painted food stays finite. Existing visitors finish at their original grade when settings change. Lower capacity limits new arrivals.</p>
       <p>White rings indicate feeding. A full site sends workers exploring. A worker’s recent nectar experience changes acceptance of the next offer. Dilute, medium and rich loads yield 0.6, 1.4 and 2.4 sugar. Food taken counts as a pickup. Only successful returns score. CSV records per-second snapshots for up to the last hour plus the current tick, with cumulative pickup and refusal counts.</p>
       <p><a href="https://doi.org/10.1371/journal.pone.0044501" target="_blank" rel="noopener">Feeder crowding (2012)</a> · Limited access can encourage switching by unsuccessful foragers. The game uses temporary random exploration.</p>
