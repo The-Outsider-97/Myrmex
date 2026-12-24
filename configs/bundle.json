@@ -1,12 +1,14 @@
 {
   "simulation": [
+    "core/species.js",
     "core/world.js",
     "domain/feeding.js",
     "domain/colony.js",
     "core/movement.js",
     "core/simulation.js",
     "core/terrain.js",
-    "core/agency.js"
+    "core/agency.js",
+    "core/environment.js"
   ],
   "client": [
     "src/client/viewport.js",

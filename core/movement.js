@@ -8,14 +8,22 @@ function clearSight(a, b) {
   return true;
 }
 // Organise by proximity. Each ant can engage one opponent at a time.
-const bins = Array.from({ length: 60 * 38 }, () => []);
+let bins = [],
+  binsAcross = 0,
+  binsDown = 0;
 const usedBins = [];
 function encounters() {
   if (colonies.length < 2) return;
+  if (binsAcross !== Math.ceil(W / 16)) {
+    binsAcross = Math.ceil(W / 16);
+    binsDown = Math.ceil(H / 16);
+    bins = Array.from({ length: binsAcross * binsDown }, () => []);
+    usedBins.length = 0;
+  }
   for (const b of usedBins) b.length = 0;
   usedBins.length = 0;
   for (const a of ants) {
-    const bin = bins[(a.y >> 4) * 60 + (a.x >> 4)];
+    const bin = bins[(a.y >> 4) * binsAcross + (a.x >> 4)];
     if (!bin.length) usedBins.push(bin);
     bin.push(a);
   }
@@ -23,9 +31,9 @@ function encounters() {
     if (a.nurse || a.c.id || a.cooldown || a.wait) continue;
     const gx = a.x >> 4,
       gy = a.y >> 4;
-    search: for (let y = Math.max(0, gy - 1); y <= Math.min(37, gy + 1); y++)
-      for (let x = Math.max(0, gx - 1); x <= Math.min(59, gx + 1); x++)
-        for (const b of bins[y * 60 + x]) {
+    search: for (let y = Math.max(0, gy - 1); y <= Math.min(binsDown - 1, gy + 1); y++)
+      for (let x = Math.max(0, gx - 1); x <= Math.min(binsAcross - 1, gx + 1); x++)
+        for (const b of bins[y * binsAcross + x]) {
           if (
             b.nurse ||
             !b.c.id ||
@@ -44,9 +52,9 @@ function encounters() {
           )
             continue;
           const support = [0, 0];
-          for (let v = Math.max(0, gy - 2); v <= Math.min(37, gy + 2); v++)
-            for (let u = Math.max(0, gx - 2); u <= Math.min(59, gx + 2); u++)
-              for (const friend of bins[v * 60 + u]) {
+          for (let v = Math.max(0, gy - 2); v <= Math.min(binsDown - 1, gy + 2); v++)
+            for (let u = Math.max(0, gx - 2); u <= Math.min(binsAcross - 1, gx + 2); u++)
+              for (const friend of bins[v * binsAcross + u]) {
                 if (
                   friend.nurse ||
                   friend.homing ||
@@ -64,8 +72,8 @@ function encounters() {
                 friend.ax = mx;
                 friend.ay = my;
               }
-          const loser =
-            random() < (1 + support[1]) / (2 + support[0] + support[1]) ? a : b;
+          const might = [a.c, b.c].map((k) => SPECIES[k.species].combat * (1 + support[k.id]));
+          const loser = random() < might[1] / (might[0] + might[1]) ? a : b;
           for (const ant of [a, b]) {
             release(ant);
             ant.cooldown = 85;
@@ -91,7 +99,8 @@ function updateAnt(a) {
     h = y >> 2,
     i = idx(g, h);
   const c = a.c,
-    trail = c.trail;
+    trail = c.trail,
+    smart = c.brain === 2;
   if (a.cooldown) a.cooldown--;
   if (a.fight) {
     a.fight--;
@@ -170,7 +179,7 @@ function updateAnt(a) {
     if (Math.hypot(x - last[0], y - last[1]) > 13 && a.path.length < 180)
       a.path.push([x, y]);
     if (random() < a.advertise / (1 + 0.42 * count))
-      trail[i] = Math.min(10, trail[i] + 0.65);
+      trail[i] = Math.min(10, trail[i] + 0.65 * SPECIES[c.species].deposit);
   } else homeField[i] = Math.min(6, homeField[i] + 0.075);
   while (a.route.length) {
     const p = a.route.at(-1);
@@ -179,12 +188,13 @@ function updateAnt(a) {
     a.stuck = 0;
     if (!a.route.length && !foodGrid[i] && !station[i]) {
       missSite(a);
-      a.search = 70;
+      // Experienced foragers keep looking longer at a site that used to pay.
+      a.search = smart ? 70 + 8 * Math.min(10, a.trips) : 70;
       a.sx = x;
       a.sy = y;
     }
   }
-  if (a.route.length && ++a.stuck > 52) {
+  if (a.route.length && ++a.stuck > (smart ? 52 + 6 * Math.min(10, a.trips) : 52)) {
     a.route = [];
     a.stuck = 0;
   }
@@ -210,6 +220,8 @@ function updateAnt(a) {
     if (Math.hypot(x - a.sx, y - a.sy) > 21)
       a.angle += 0.32 * difference(Math.atan2(a.sy - y, a.sx - x), a.angle);
   }
+  if (smart && !a.carrying && !retreat && !assist && !p && threatened(a, x, y))
+    a.angle += 0.25 * difference(Math.atan2(y - a.danger[1], x - a.danger[0]), a.angle);
   a.wander += 0.13;
   if (!a.detour) {
     if (target !== null) {
@@ -231,7 +243,7 @@ function updateAnt(a) {
         )
           continue;
         const site = sources[station[j] - 1];
-        const score =
+        let score =
           ((a.avoid ? 0.025 : a.search ? 0.08 : 1) * Math.log1p(trail[j]) +
             lureField[j] * 2 +
             (site
@@ -246,6 +258,7 @@ function updateAnt(a) {
                     : 8
                 : 0)) *
           (1 - 0.28 * Math.abs(offset));
+        if (smart && threatened(a, sx, sy)) score *= 0.2;
         if (score > max) {
           max = score;
           turn = offset;
@@ -259,6 +272,7 @@ function updateAnt(a) {
     (agreement ? 0.32 : target !== null ? 0.64 : 1);
   const speed =
     a.speed *
+    (config.weather && d >= 24 ? weatherSpeed(a) : 1) *
     (0.55 + 0.45 * Math.min(1, a.fuel / 0.25)) *
     (a.carrying ? 0.9 : 1) *
     (agreement ? 1.22 : 1) *
@@ -279,4 +293,9 @@ function updateAnt(a) {
   }
   a.x = nx;
   a.y = ny;
+}
+
+// A predator alarm is remembered for half a minute and steered around.
+function threatened(a, x, y) {
+  return !!a.danger && a.danger[2] > tick && (x - a.danger[0]) ** 2 + (y - a.danger[1]) ** 2 < 44 ** 2;
 }

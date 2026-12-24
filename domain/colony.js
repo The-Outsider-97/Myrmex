@@ -1,8 +1,9 @@
 function unload(a) {
   const c = a.c;
   let sugar = a.sugarLoad;
-  c.protein += [0.45, 0, 2][a.quality];
-  c.ledger.proteinStored += [0.45, 0, 2][a.quality];
+  const gain = [0.45, 0, 2][a.quality] * SPECIES[c.species].protein;
+  c.protein += gain;
+  c.ledger.proteinStored += gain;
   c.ledger.delivered++;
   // Exchange with one nearby nestmate, bounded by the recipient's capacity.
   let recipient;
@@ -31,6 +32,7 @@ function unload(a) {
   a.search = 0;
 }
 function develop(c) {
+  const type = SPECIES[c.species];
   const workers = ants.filter((a) => a.c === c);
   const residents = [];
   for (const a of workers) {
@@ -64,7 +66,7 @@ function develop(c) {
   for (const a of workers) {
     a.fuel = Math.max(
       0,
-      a.fuel - (a.nurse || a.wait ? 0.003 : a.carrying ? 0.009 : 0.006),
+      a.fuel - (a.nurse || a.wait ? 0.003 : a.carrying ? 0.009 : 0.006) * type.upkeep,
     );
     a.empty = a.fuel === 0 ? a.empty + 1 : 0;
     if (a.empty >= 12 || a.age >= a.lifetime) {
@@ -83,7 +85,7 @@ function develop(c) {
     n >= 2 &&
     c.sugar >= 2 &&
     n + c.brood.length < antCap &&
-    c.brood.length < Math.ceil(n / 2)
+    c.brood.length < Math.ceil(n / 2) + 6 * c.level
   ) {
     c.sugar -= 1;
     c.ledger.sugarQueen += 1;
@@ -95,11 +97,11 @@ function develop(c) {
       if (n) egg.age++;
       else egg.missed++;
     } else if (egg.age < 18) {
-      if (care > 0 && c.protein >= 1 / 6 && c.sugar >= 1 / 12) {
+      if (care > 0 && c.protein >= type.brood / 6 && c.sugar >= 1 / 12) {
         care--;
-        c.protein -= 1 / 6;
+        c.protein -= type.brood / 6;
         c.sugar -= 1 / 12;
-        c.ledger.proteinBrood += 1 / 6;
+        c.ledger.proteinBrood += type.brood / 6;
         c.ledger.sugarBrood += 1 / 12;
         egg.age++;
         egg.missed = 0;

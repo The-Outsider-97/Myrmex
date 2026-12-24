@@ -1,6 +1,10 @@
 // Each food tile has one feeding position. Experimental feeders share a pool of positions.
-const owner = new Array(foodGrid.length).fill(null),
+let owner = new Array(foodGrid.length).fill(null),
   station = new Uint8Array(foodGrid.length);
+function resizeSites(n) {
+  owner = new Array(n).fill(null);
+  station = new Uint8Array(n);
+}
 let sources = [],
   history = [],
   roundSeed;
@@ -136,7 +140,7 @@ function finishMeal(a) {
     if (!foodGrid[tile] || rich[tile] !== kind) return;
     foodGrid[tile]--;
   } else f.loads[a.c.id]++;
-  a.sugarLoad = kind === 1 ? reward[grade] : kind === 0 ? 1 : 0;
+  a.sugarLoad = (kind === 1 ? reward[grade] : kind === 0 ? 1 : 0) * SPECIES[a.c.species].sugar;
   a.advertise =
     (kind === 1
       ? [0.21, 0.52, 0.86][grade]

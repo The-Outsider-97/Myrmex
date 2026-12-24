@@ -20,13 +20,13 @@ const instantiate = new Function(
     "inTransit:ants.filter((a)=>a.c===c&&a.carrying).length}))};",
 );
 
-export function createSimulation(scenario = "duel", seed = 975) {
+export function createSimulation(scenario = "duel", seed = 975, options) {
   if (!["duel", "pass", "lab", "solo", "drought"].includes(scenario))
     throw new RangeError("Unknown scenario");
   if (!Number.isInteger(seed) || seed < 1 || seed > 2147483646)
     throw new RangeError("Invalid seed");
   const sim = instantiate();
-  sim.resetWorld(seed, scenario);
+  sim.resetWorld(seed, scenario, options);
   return Object.freeze({
     observe: sim.observe,
     advance(steps = 1) {

@@ -1,17 +1,18 @@
-const GRID_W = 240;
-const GRID_H = 150;
+let GRID_W = 240;
+let GRID_H = 150;
 const CELL = 4;
-const W = GRID_W * CELL; // 960
-const H = GRID_H * CELL; // 600
+let W = GRID_W * CELL; // 960
+let H = GRID_H * CELL; // 600
+let config = roundOptions(null, "duel");
 
 const NEST_GR = 6;
 
 // Fields
-const homeField = new Float32Array(GRID_W * GRID_H);
-const foodField = new Float32Array(GRID_W * GRID_H);
-const lureField = new Float32Array(GRID_W * GRID_H);
-const foodGrid = new Float32Array(GRID_W * GRID_H);
-const wallGrid = new Uint8Array(GRID_W * GRID_H);
+let homeField = new Float32Array(GRID_W * GRID_H);
+let foodField = new Float32Array(GRID_W * GRID_H);
+let lureField = new Float32Array(GRID_W * GRID_H);
+let foodGrid = new Float32Array(GRID_W * GRID_H);
+let wallGrid = new Uint8Array(GRID_W * GRID_H); // 1 wall, 2 water
 
 // State
 let ants = [];
@@ -32,9 +33,9 @@ function sample(field, gx, gy) {
   return field[idx(gx, gy)];
 }
 
-const rich = new Uint8Array(foodGrid.length),
+let rich = new Uint8Array(foodGrid.length),
   rough = new Uint8Array(foodGrid.length);
-const crowd = new Uint16Array(foodGrid.length);
+let crowd = new Uint16Array(foodGrid.length);
 let selected = null;
 const blocked = (x, y) =>
   x < 0 || y < 0 || x >= W || y >= H || wallGrid[idx(x >> 2, y >> 2)];
@@ -44,16 +45,31 @@ function random() {
   state = (state * 16807) % 2147483647;
   return state / 2147483647;
 }
-const active = new Uint8Array(foodGrid.length),
-  marked = [];
+let active = new Uint8Array(foodGrid.length);
+const marked = [];
 function mark(i) {
   if (!active[i]) {
     active[i] = 1;
     marked.push(i);
   }
 }
-const otherTrail = new Float32Array(foodGrid.length);
-const fields = [foodField, otherTrail];
+let otherTrail = new Float32Array(foodGrid.length);
+let fields = [foodField, otherTrail];
+// Every per-cell array, rebuilt when the map size changes.
+function allocate(size) {
+  const k = size === "large" ? 1.5 : 1;
+  if (GRID_W === 240 * k) return;
+  GRID_W = 240 * k;
+  GRID_H = 150 * k;
+  W = GRID_W * CELL;
+  H = GRID_H * CELL;
+  const n = GRID_W * GRID_H;
+  [homeField, foodField, lureField, foodGrid, otherTrail] = Array.from({ length: 5 }, () => new Float32Array(n));
+  [wallGrid, rich, rough, active] = Array.from({ length: 4 }, () => new Uint8Array(n));
+  crowd = new Uint16Array(n);
+  fields = [foodField, otherTrail];
+  resizeSites(n);
+}
 const colors = ["#48e2ff", "#ff8069"],
   names = ["Azure", "Coral"];
 const foods = ["mixed food", "nectar", "protein"];
@@ -68,6 +84,7 @@ const nest = (x, y) =>
 const population = (c) => ants.reduce((n, a) => n + (a.c === c), 0);
 function spawnAntAt(x, y, c = colonies[side]) {
   if (population(c) >= antCap || blocked(x, y)) return;
+  const type = SPECIES[c.species];
   const a = {
     x,
     y,
@@ -96,6 +113,10 @@ function spawnAntAt(x, y, c = colonies[side]) {
     detour: 0,
     target: 0,
   };
+  if (config.rules > 1) {
+    a.lifetime = Math.round(a.lifetime * DEFAULT_LIFE * type.life);
+    a.speed *= type.speed;
+  }
   ants.push(a);
   return a;
 }

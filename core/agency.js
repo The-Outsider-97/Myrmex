@@ -18,6 +18,7 @@ function newLedger() {
     sugarBrood: 0,
     sugarBirth: 0,
     sugarUpkeep: 0,
+    sugarBuild: 0,
     proteinStored: 0,
     proteinBrood: 0,
   };
@@ -82,7 +83,8 @@ function missSite(a) {
   a.target = 0;
 }
 function fadeMemories(c) {
-  for (const s of c.sites) s.strength *= SITE_FADE;
+  const fade = SPECIES[c.species].memory ?? SITE_FADE;
+  for (const s of c.sites) s.strength *= fade;
   c.sites = c.sites.filter((s) => s.strength >= 0.1);
   c.contacts = c.contacts.filter((e) => tick - e.tick < 600).slice(-12);
   if (c.directive && c.directive.expires <= tick) c.directive = null;
@@ -160,6 +162,9 @@ function colonyObservation(colony) {
     version: 1,
     tick,
     colony,
+    species: c.species,
+    weather: env.sky,
+    goal: scoreboard(),
     scenario: map,
     nest: [c.x, c.y],
     self: {
@@ -191,7 +196,7 @@ function colonyObservation(colony) {
   };
 }
 
-const CHECKPOINT_VERSION = 1;
+const CHECKPOINT_VERSION = 2; // 1: classic rules, no round options
 const GRIDS = () => ({
   homeField,
   foodField,
@@ -224,6 +229,8 @@ function checkpointBody() {
   for (const [name, grid] of Object.entries(GRIDS())) grids[name] = sparse(grid);
   return {
     version: CHECKPOINT_VERSION,
+    config: JSON.parse(JSON.stringify(config)),
+    env: JSON.parse(JSON.stringify(env)),
     map,
     seed: roundSeed,
     rng: state,
@@ -260,26 +267,35 @@ function validateCheckpoint(data) {
   require_(data && typeof data === "object", "not an object");
   const b = data.body;
   require_(b && typeof b === "object", "no body");
-  require_(b.version === CHECKPOINT_VERSION, "unsupported version");
+  require_(b.version === 1 || b.version === CHECKPOINT_VERSION, "unsupported version");
   require_(data.checksum === fnv(JSON.stringify(b)), "checksum mismatch");
   require_(["duel", "pass", "lab", "solo", "drought"].includes(b.map), "map");
+  const { options, cells } = savedOptions(b);
+  const width = options.size === "large" ? 1440 : 960,
+    height = options.size === "large" ? 900 : 600;
+  if (b.version > 1)
+    require_(
+      b.env && Number.isInteger(b.env.rng) && b.env.rng > 0 && Array.isArray(b.env.aphids) &&
+        b.env.aphids.every((i) => Number.isInteger(i) && i >= 0 && i < cells),
+      "environment",
+    );
   require_(Number.isInteger(b.rng) && b.rng > 0 && b.rng < 2147483647, "random state");
   require_(Number.isSafeInteger(b.tick) && b.tick >= 0, "tick");
   require_(Array.isArray(b.colonies) && b.colonies.length >= 1 && b.colonies.length <= 2, "colonies");
   require_(Array.isArray(b.ants) && b.ants.length <= 2000, "workers");
-  require_(Array.isArray(b.marked) && b.marked.every((i) => Number.isInteger(i) && i >= 0 && i < GRID_W * GRID_H), "active cells");
+  require_(Array.isArray(b.marked) && b.marked.every((i) => Number.isInteger(i) && i >= 0 && i < cells), "active cells");
   for (const name of Object.keys(GRIDS())) {
     const pairs = b.grids?.[name];
     require_(Array.isArray(pairs) && pairs.length % 2 === 0, name);
     for (let k = 0; k < pairs.length; k += 2)
       require_(
-        Number.isInteger(pairs[k]) && pairs[k] >= 0 && pairs[k] < GRID_W * GRID_H && Number.isFinite(pairs[k + 1]),
+        Number.isInteger(pairs[k]) && pairs[k] >= 0 && pairs[k] < cells && Number.isFinite(pairs[k + 1]),
         name,
       );
   }
   for (const a of b.ants) {
     require_(a && b.colonies[a.colony], "worker colony");
-    require_(Number.isFinite(a.x) && Number.isFinite(a.y) && a.x >= 0 && a.x < W && a.y >= 0 && a.y < H, "worker position");
+    require_(Number.isFinite(a.x) && Number.isFinite(a.y) && a.x >= 0 && a.x < width && a.y >= 0 && a.y < height, "worker position");
     require_(Array.isArray(a.route) && Array.isArray(a.path), "worker memory");
     if (a.meal)
       require_(Number.isInteger(a.meal.tile) && (a.meal.f === null || b.sources?.[a.meal.f]), "meal");
@@ -287,8 +303,20 @@ function validateCheckpoint(data) {
   require_(Array.isArray(b.sources) && Array.isArray(b.history) && Array.isArray(b.events), "lists");
   return JSON.parse(JSON.stringify(b));
 }
+function savedOptions(b) {
+  let options;
+  try {
+    options = roundOptions(b.version === 1 ? { rules: 1 } : b.config, b.map);
+  } catch (error) {
+    throw new RangeError("Damaged checkpoint: " + error.message);
+  }
+  return { options, cells: options.size === "large" ? 360 * 225 : 240 * 150 };
+}
 function restore(data) {
   const b = validateCheckpoint(data);
+  config = savedOptions(b).options;
+  allocate(config.size);
+  env = b.version === 1 ? newEnvironment(b.seed) : b.env;
   map = b.map;
   roundSeed = b.seed;
   setupLab();
@@ -312,7 +340,8 @@ function restore(data) {
   }
   crowd.fill(0);
   counted.length = 0;
-  colonies = b.colonies.map((c) => ({ ...c, trail: fields[c.id] }));
+  const added = b.version === 1 ? { species: "lasius", brain: 1, level: 0, predation: 0 } : {};
+  colonies = b.colonies.map((c) => ({ ...c, ...added, trail: fields[c.id] }));
   for (const [i, saved] of b.sources.entries())
     Object.assign(sources[i], saved, { guests: new Set() });
   ants = b.ants.map(({ colony, meal, ...a }) => {
@@ -354,6 +383,11 @@ function view(viewpoint = null) {
   const rival = (name) => c && (c.id ? "foodField" : "otherTrail") === name;
   return {
     map,
+    size: config.size,
+    options: JSON.parse(JSON.stringify(config)),
+    goal: scoreboard(),
+    weather: env.sky,
+    predator: env.predator && seen(env.predator.x, env.predator.y) ? { x: env.predator.x, y: env.predator.y } : null,
     seed: roundSeed,
     tick,
     stored: c ? c.delivered : stored,
@@ -373,11 +407,14 @@ function view(viewpoint = null) {
     },
     colonies: colonies.map((k) =>
       c && k !== c
-        ? { id: k.id, x: k.x, y: k.y, hidden: true, delivered: k.delivered }
+        ? { id: k.id, x: k.x, y: k.y, species: k.species, level: k.level, hidden: true, delivered: k.delivered }
         : {
             id: k.id,
             x: k.x,
             y: k.y,
+            species: k.species,
+            level: k.level,
+            predation: k.predation,
             delivered: k.delivered,
             sugar: k.sugar,
             protein: k.protein,
@@ -418,7 +455,12 @@ function view(viewpoint = null) {
   };
 }
 // Client side of view(): replaces local state for drawing only. Never tick after this.
+let shownGoal = null; // scoreboard of a server-side world
 function showView(v) {
+  shownGoal = v.goal;
+  config = v.options;
+  allocate(v.size);
+  env = { ...newEnvironment(v.seed), sky: v.weather, predator: v.predator };
   map = v.map;
   if (sources.length !== (v.map === "lab" ? 2 : 0)) setupLab();
   tick = v.tick;

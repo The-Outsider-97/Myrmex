@@ -3,7 +3,8 @@ import assert from "node:assert/strict";
 import { createSimulation } from "../src/headless.mjs";
 
 test("seed 975 reproduces the portable game at the first win", () => {
-  const sim = createSimulation();
+  // The portable game's rules are now "classic" (rules 1); current defaults are pinned in rounds.test.mjs.
+  const sim = createSimulation("duel", 975, { rules: 1 });
   assert.equal(sim.advance(2887).result, "");
   const end = sim.advance();
   assert.equal(end.result, "Coral won");
